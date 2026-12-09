@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Content-Security-Policy"
-          content="default-src 'self'; connect-src https://ntfy.sh https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+          content="default-src 'self'; connect-src https://ntfy.sh https://*.trycloudflare.com; img-src 'self' https:; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#0b090a">
     <title>RubyDown</title>
@@ -36,14 +36,46 @@
                 <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" dir="ltr" placeholder="https://">
                 <button id="pasteBtn" type="button" data-t="paste"></button>
             </div>
-            <div class="types" role="group">
-                <button type="button" data-type="video" aria-pressed="true" data-t="video"></button>
-                <button type="button" data-type="audio" aria-pressed="false" data-t="audio"></button>
+            <p id="checking" role="status" hidden data-t="checking"></p>
+
+            <div id="details" hidden>
+                <div class="preview">
+                    <img id="thumb" alt="" referrerpolicy="no-referrer">
+                    <div>
+                        <p id="title" class="file-name" dir="auto"></p>
+                        <p id="length" class="muted" dir="ltr"></p>
+                    </div>
+                </div>
+                <div class="types" role="group">
+                    <button type="button" data-type="video" data-t="video"></button>
+                    <button type="button" data-type="audio" data-t="audio"></button>
+                    <button type="button" data-type="image" data-t="image"></button>
+                </div>
+                <div id="qualityBox">
+                    <label for="quality" data-t="quality"></label>
+                    <select id="quality"></select>
+                    <p id="qualityWarning" class="muted" hidden data-t="quality_warning"></p>
+                </div>
+                <div id="trimArea">
+                    <label class="switch"><input id="trimOn" type="checkbox"><span data-t="trim"></span></label>
+                    <div id="trimBox" hidden>
+                        <div id="player" hidden></div>
+                        <div id="playerButtons" class="three" hidden>
+                            <button id="setStartBtn" type="button" data-t="set_start"></button>
+                            <button id="setEndBtn" type="button" data-t="set_end"></button>
+                            <button id="playRangeBtn" type="button" data-t="play_range"></button>
+                        </div>
+                        <div class="times">
+                            <label><span data-t="from"></span><input id="startTime" dir="ltr" autocomplete="off" autocapitalize="off"></label>
+                            <label><span data-t="to"></span><input id="endTime" dir="ltr" autocomplete="off" autocapitalize="off"></label>
+                        </div>
+                        <p class="muted" data-t="time_hint"></p>
+                    </div>
+                </div>
             </div>
-            <label for="quality" data-t="quality"></label>
-            <select id="quality"></select>
+
             <p id="formError" class="error" role="alert" hidden></p>
-            <button id="downloadBtn" type="submit" class="primary" data-t="download"></button>
+            <button id="downloadBtn" type="submit" class="primary"></button>
         </form>
 
         <section id="job" class="card" hidden aria-live="polite">

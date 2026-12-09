@@ -55,7 +55,24 @@ button { cursor: pointer; }
 .url-row { display: flex; gap: 8px; }
 .url-row input { flex: 1; min-width: 0; }
 
-.types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#details { display: flex; flex-direction: column; gap: 12px; }
+.types { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.muted { color: var(--muted); font-size: 14px; }
+
+.preview { display: flex; gap: 12px; align-items: center; }
+.preview img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--raised); flex: none; }
+.preview div { min-width: 0; }
+
+#qualityBox, #trimBox { display: flex; flex-direction: column; gap: 8px; }
+.switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--text); cursor: pointer; }
+.switch input { width: 22px; height: 22px; min-height: 0; accent-color: var(--ruby); }
+
+#player iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #000; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.three button { padding: 8px 4px; font-size: 14px; }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.times label { display: flex; flex-direction: column; gap: 4px; }
+.times input { width: 100%; min-width: 0; }
 .types button[aria-pressed="true"] { background: #9f1239; border-color: var(--rose); font-weight: 600; }
 
 .primary {

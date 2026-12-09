@@ -63,10 +63,30 @@
         }
     };
 
-    const QUALITIES = {
-        video: [['1080', '1080p'], ['720', '720p'], ['480', '480p']],
-        audio: [['mp3_320', 'MP3'], ['m4a', 'M4A']]
-    };
+    const AUDIO_QUALITIES = [['mp3_320', 'MP3 320'], ['mp3_192', 'MP3 192'], ['m4a', 'M4A']];
+    const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
+
+    Object.assign(TEXT.he, {
+        check: 'המשך', checking: 'המחשב בודק את הקישור…', image: 'תמונה', best: 'הכי טובה', max: '(מקסימום)',
+        quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
+        trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
+        time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
+        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.'
+    });
+    Object.assign(TEXT.en, {
+        check: 'Continue', checking: 'Your computer is checking the link…', image: 'Image', best: 'Best available', max: '(maximum)',
+        quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
+        trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
+        time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
+        busy_check: 'Your computer is still checking another link. Try again in a moment.'
+    });
+    Object.assign(TEXT.ru, {
+        check: 'Далее', checking: 'Компьютер проверяет ссылку…', image: 'Картинка', best: 'Лучшее', max: '(максимум)',
+        quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
+        trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
+        time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
+        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.'
+    });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
     const lang = language === 'he' || language === 'iw' ? 'he' : language === 'ru' ? 'ru' : 'en';
@@ -83,6 +103,11 @@
     let mediaType = 'video';
     let jobId = null;
     let pollTimer = null;
+    let checked = null;      // the link whose details are on screen: { url, info }
+    let checkNumber = 0;     // only the latest check may update the screen
+    let player = null;       // YouTube preview iframe
+    let playerTime = 0;
+    let stopAt = null;
 
     function store(name, value) {
         try {
@@ -130,9 +155,9 @@
         return newest.url;
     }
 
-    async function api(path, body) {
+    async function api(path, body, timeout = 20000) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 20000);
+        const timer = setTimeout(() => controller.abort(), timeout);
         try {
             const response = await fetch(computer + path, {
                 method: body ? 'POST' : 'GET',
@@ -192,7 +217,141 @@
     function chooseType(type) {
         mediaType = type;
         document.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
-        $('quality').replaceChildren(...QUALITIES[type].map(([value, label]) => new Option(label, value)));
+        let options = AUDIO_QUALITIES;
+        if (type === 'video') {
+            const heights = checked ? checked.info.heights : [];
+            // The first option is the best one, so it is selected by default
+            options = heights.length
+                ? heights.map((h, i) => [String(h), h + 'p' + (i === 0 ? ' ' + T.max : '')])
+                : [['best', T.best]];
+        }
+        $('quality').replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+        $('qualityBox').hidden = type === 'image';
+        $('trimArea').hidden = type === 'image';
+        warnAboutQuality();
+    }
+
+    function warnAboutQuality() {
+        $('qualityWarning').hidden = !(isIOS && mediaType === 'video' && Number($('quality').value) > 1080);
+    }
+
+    /* "90", "1:30" or "1:02:03.5" to seconds. Empty is null, anything else NaN. */
+    function parseTime(text) {
+        const parts = text.trim().replace(',', '.').split(':');
+        if (parts.length === 1 && !parts[0]) return null;
+        if (parts.length > 3 || !parts.every(p => /^\d+(\.\d+)?$/.test(p))) return NaN;
+        return parts.reduce((total, p) => total * 60 + Number(p), 0);
+    }
+
+    function formatTime(seconds) {
+        const tenths = Math.round(seconds * 10);
+        const h = Math.floor(tenths / 36000);
+        const m = Math.floor(tenths / 600) % 60;
+        const s = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+    }
+
+    function tellPlayer(message) {
+        if (player) player.contentWindow.postMessage(JSON.stringify({ id: 'rubydown', channel: 'widget', ...message }), PLAYER_ORIGIN);
+    }
+
+    function playerCommand(func, ...args) {
+        tellPlayer({ event: 'command', func, args });
+    }
+
+    /* The preview is YouTube's own frame. We only exchange messages with it, none of its code runs here. */
+    function showPlayer(videoId) {
+        const wanted = Boolean(videoId) && /^[A-Za-z0-9_-]{11}$/.test(videoId) && $('trimOn').checked;
+        $('player').hidden = !wanted;
+        $('playerButtons').hidden = !wanted;
+        if (!wanted || player) return;
+        player = document.createElement('iframe');
+        player.title = 'YouTube';
+        player.allow = 'autoplay; encrypted-media';
+        player.referrerPolicy = 'strict-origin-when-cross-origin';
+        player.src = `${PLAYER_ORIGIN}/embed/${videoId}?enablejsapi=1&playsinline=1&rel=0&origin=${encodeURIComponent(location.origin)}`;
+        const frame = player;
+        frame.addEventListener('load', () => {
+            // Asks the player to report its position; repeated because it may not be listening yet
+            let tries = 0;
+            const hello = setInterval(() => {
+                if (frame !== player || ++tries > 10) return clearInterval(hello);
+                tellPlayer({ event: 'listening' });
+            }, 500);
+        });
+        $('player').replaceChildren(player);
+    }
+
+    function onPlayerMessage(event) {
+        if (!player || event.origin !== PLAYER_ORIGIN || event.source !== player.contentWindow) return;
+        let data;
+        try { data = JSON.parse(event.data); } catch { return; }
+        if (typeof data?.info?.currentTime !== 'number') return;
+        playerTime = data.info.currentTime;
+        if (stopAt !== null && playerTime >= stopAt) {
+            stopAt = null;
+            playerCommand('pauseVideo');
+        }
+    }
+
+    function forgetLink() {
+        checked = null;
+        checkNumber++;
+        player = null;
+        playerTime = 0;
+        stopAt = null;
+        $('player').replaceChildren();
+        $('trimOn').checked = false;
+        $('trimBox').hidden = true;
+        $('startTime').value = '';
+        $('endTime').value = '';
+        $('details').hidden = true;
+        $('checking').hidden = true;
+        $('downloadBtn').textContent = T.check;
+        $('downloadBtn').disabled = false;
+        formError('');
+    }
+
+    function typedUrl() {
+        const url = $('url').value.trim();
+        if (!url) return '';
+        // Shared text often has a title before the link
+        const link = url.match(/https?:\/\/\S+/);
+        return link ? link[0] : 'https://' + url;
+    }
+
+    async function checkLink() {
+        forgetLink();
+        const url = typedUrl();
+        if (!url) return formError(T.no_url);
+        const number = checkNumber;
+        $('checking').hidden = false;
+        $('downloadBtn').disabled = true;
+        let result;
+        try {
+            result = await api('/api/inspect', { url }, 100000);
+        } catch {
+            if (number === checkNumber) connect();
+            return;
+        }
+        if (number !== checkNumber) return;
+        $('checking').hidden = true;
+        $('downloadBtn').disabled = false;
+        const { status, data } = result;
+        if (status === 401) return connect();
+        if (!data.success) return formError(T[data.code] || data.error || T.failed);
+
+        checked = { url, info: data.info };
+        const info = data.info;
+        $('thumb').hidden = !info.thumbnail;
+        if (info.thumbnail) $('thumb').src = info.thumbnail;
+        $('title').textContent = info.title;
+        $('length').textContent = info.duration ? formatTime(info.duration) : '';
+        document.querySelector('[data-type="video"]').hidden = !info.has_video;
+        document.querySelector('[data-type="audio"]').hidden = !info.has_video;
+        $('details').hidden = false;
+        $('downloadBtn').textContent = T.download;
+        chooseType(info.has_video ? 'video' : 'image');
     }
 
     function formError(text) {
@@ -202,20 +361,27 @@
 
     async function startDownload(event) {
         event.preventDefault();
+        if (!checked || checked.url !== typedUrl()) return checkLink();
         formError('');
-        let url = $('url').value.trim();
-        if (!url) return formError(T.no_url);
-        // Shared text often has a title before the link
-        const link = url.match(/https?:\/\/\S+/);
-        url = link ? link[0] : 'https://' + url;
+        const request = { url: checked.url, media_type: mediaType, quality: $('quality').value };
+        if (mediaType !== 'image' && $('trimOn').checked) {
+            const start = parseTime($('startTime').value);
+            const end = parseTime($('endTime').value);
+            if (Number.isNaN(start) || Number.isNaN(end) || (end !== null && end <= (start || 0))) {
+                return formError(T.bad_time);
+            }
+            request.start = start;
+            request.end = end;
+        }
         $('downloadBtn').disabled = true;
         try {
-            const { status, data } = await api('/api/download', { url, media_type: mediaType, quality: $('quality').value });
+            const { status, data } = await api('/api/download', request);
             if (status === 401) return connect();
             if (!data.success) return formError(T[data.code] || T.failed);
             jobId = data.job_id;
             store('rubydown-job', jobId);
             $('url').value = '';
+            forgetLink();
             showJob();
             poll();
         } catch {
@@ -296,8 +462,26 @@
         $('savedTitle').textContent = isIOS ? T.saved_ios_title : T.saved_android_title;
         fillList($('savedSteps'), isIOS ? T.saved_ios : T.saved_android);
 
-        chooseType('video');
+        forgetLink();
         document.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => chooseType(b.dataset.type)));
+        $('quality').addEventListener('change', warnAboutQuality);
+        $('url').addEventListener('input', forgetLink);
+        // A pasted link is checked right away
+        $('url').addEventListener('paste', () => setTimeout(checkLink));
+        $('trimOn').addEventListener('change', () => {
+            $('trimBox').hidden = !$('trimOn').checked;
+            showPlayer(checked && checked.info.youtube_id);
+        });
+        window.addEventListener('message', onPlayerMessage);
+        $('setStartBtn').addEventListener('click', () => { $('startTime').value = formatTime(playerTime); });
+        $('setEndBtn').addEventListener('click', () => { $('endTime').value = formatTime(playerTime); });
+        $('playRangeBtn').addEventListener('click', () => {
+            const start = parseTime($('startTime').value) || 0;
+            const end = parseTime($('endTime').value);
+            stopAt = end > start ? end : null;
+            playerCommand('seekTo', start, true);
+            playerCommand('playVideo');
+        });
         $('form').addEventListener('submit', startDownload);
         $('retryBtn').addEventListener('click', connect);
         $('againBtn').addEventListener('click', reset);
@@ -306,6 +490,7 @@
         $('pasteBtn').addEventListener('click', async () => {
             try {
                 $('url').value = await navigator.clipboard.readText();
+                checkLink();
             } catch {
                 $('url').focus();
             }
