@@ -15,9 +15,6 @@
             ready: 'מוכן. לחץ על "שמור בטלפון".', cancelled: 'ההורדה בוטלה.', failed: 'ההורדה נכשלה.',
             bad_url: 'הקישור אינו תקין.', unsupported: 'לא ניתן להוריד את הקישור הזה מהטלפון. אפשר לנסות אותו בתוכנה במחשב.', busy: 'כבר רצות שתי הורדות. חכה שאחת תסתיים.', no_url: 'הדבק קודם קישור.',
             lost: 'החיבור למחשב נותק. מנסה שוב…', gone: 'ההורדה כבר לא קיימת במחשב. נסה להוריד שוב.',
-            home_title: 'הוספת אייקון למסך הבית',
-            home_ios: ['פתח את הדף הזה בדפדפן Safari.', 'לחץ על כפתור השיתוף (ריבוע עם חץ כלפי מעלה).', 'בחר "הוסף למסך הבית" ולחץ "הוסף".'],
-            home_android: ['פתח את הדף הזה בדפדפן Chrome.', 'לחץ על שלוש הנקודות בפינה.', 'בחר "הוסף למסך הבית" ואשר.'],
             saved_ios_title: 'שמירה באייפון',
             saved_ios: ['אשר את ההורדה. הקובץ נשמר באפליקציית "קבצים", בתיקיית "הורדות".', 'כדי שסרטון יופיע בגלריה: פתח אותו ב"קבצים", לחץ על כפתור השיתוף ובחר "שמור וידאו".'],
             saved_android_title: 'שמירה באנדרואיד',
@@ -34,9 +31,6 @@
             ready: 'Ready. Press "Save to phone".', cancelled: 'Download cancelled.', failed: 'The download failed.',
             bad_url: 'This link is not valid.', unsupported: 'This link cannot be downloaded from the phone. Try it in the app on your computer.', busy: 'Two downloads are already running. Wait for one to finish.', no_url: 'Paste a link first.',
             lost: 'Lost the connection to your computer. Retrying…', gone: 'This download no longer exists on the computer. Download it again.',
-            home_title: 'Add an icon to your home screen',
-            home_ios: ['Open this page in Safari.', 'Press the Share button (a square with an arrow).', 'Choose "Add to Home Screen" and press "Add".'],
-            home_android: ['Open this page in Chrome.', 'Press the three dots in the corner.', 'Choose "Add to Home screen" and confirm.'],
             saved_ios_title: 'Saving on iPhone',
             saved_ios: ['Confirm the download. The file is saved in the Files app, in Downloads.', 'To see a video in Photos: open it in Files, press Share and choose "Save Video".'],
             saved_android_title: 'Saving on Android',
@@ -53,9 +47,6 @@
             ready: 'Готово. Нажмите «Сохранить в телефон».', cancelled: 'Загрузка отменена.', failed: 'Не удалось скачать.',
             bad_url: 'Неверная ссылка.', unsupported: 'Эту ссылку нельзя скачать с телефона. Попробуйте в программе на компьютере.', busy: 'Уже идут две загрузки. Дождитесь окончания одной.', no_url: 'Сначала вставьте ссылку.',
             lost: 'Связь с компьютером потеряна. Повтор…', gone: 'Этой загрузки на компьютере больше нет. Скачайте заново.',
-            home_title: 'Добавить значок на экран «Домой»',
-            home_ios: ['Откройте эту страницу в Safari.', 'Нажмите кнопку «Поделиться» (квадрат со стрелкой).', 'Выберите «На экран “Домой”» и нажмите «Добавить».'],
-            home_android: ['Откройте эту страницу в Chrome.', 'Нажмите на три точки в углу.', 'Выберите «Добавить на главный экран» и подтвердите.'],
             saved_ios_title: 'Сохранение на iPhone',
             saved_ios: ['Подтвердите загрузку. Файл сохранится в приложении «Файлы», в «Загрузках».', 'Чтобы видео появилось в «Фото»: откройте его в «Файлах», нажмите «Поделиться» и выберите «Сохранить видео».'],
             saved_android_title: 'Сохранение на Android',
@@ -67,6 +58,11 @@
     const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
 
     Object.assign(TEXT.he, {
+        install: 'התקן כאפליקציה',
+        home_title: 'התקנה כאפליקציה בטלפון',
+        home_ios: ['פתח את הדף הזה בדפדפן Safari.', 'לחץ על כפתור השיתוף (ריבוע עם חץ כלפי מעלה).', 'בחר "הוסף למסך הבית", ודא ש"פתח כיישום אינטרנט" מופעל אם הוא מופיע, ולחץ "הוסף".'],
+        home_android: ['פתח את הדף הזה בדפדפן Chrome.', 'לחץ על שלוש הנקודות בפינה.', 'בחר "התקנת אפליקציה" או "הוסף למסך הבית" ואשר.'],
+        saved_ios_app: ['אם נפתחה תצוגה של הקובץ, לחץ על כפתור השיתוף.', 'לסרטון בגלריה בחר "שמור וידאו", ולכל קובץ אחר "שמור בקבצים".', 'לחץ "סיום" כדי לחזור ל-RubyDown.'],
         check: 'המשך', checking: 'המחשב בודק את הקישור…', image: 'תמונה', best: 'הכי טובה', max: '(מקסימום)',
         quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
@@ -74,6 +70,11 @@
         busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.'
     });
     Object.assign(TEXT.en, {
+        install: 'Install as an app',
+        home_title: 'Install as an app on your phone',
+        home_ios: ['Open this page in Safari.', 'Press the Share button (a square with an arrow).', 'Choose "Add to Home Screen", keep "Open as Web App" on if you see it, and press "Add".'],
+        home_android: ['Open this page in Chrome.', 'Press the three dots in the corner.', 'Choose "Install app" or "Add to Home screen" and confirm.'],
+        saved_ios_app: ['If the file opens on screen, press the Share button.', 'For a video in Photos choose "Save Video", for any other file "Save to Files".', 'Press "Done" to return to RubyDown.'],
         check: 'Continue', checking: 'Your computer is checking the link…', image: 'Image', best: 'Best available', max: '(maximum)',
         quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
@@ -81,6 +82,11 @@
         busy_check: 'Your computer is still checking another link. Try again in a moment.'
     });
     Object.assign(TEXT.ru, {
+        install: 'Установить как приложение',
+        home_title: 'Установить как приложение на телефон',
+        home_ios: ['Откройте эту страницу в Safari.', 'Нажмите кнопку «Поделиться» (квадрат со стрелкой).', 'Выберите «На экран “Домой”», оставьте включённым «Открывать как веб-приложение» и нажмите «Добавить».'],
+        home_android: ['Откройте эту страницу в Chrome.', 'Нажмите на три точки в углу.', 'Выберите «Установить приложение» или «Добавить на главный экран» и подтвердите.'],
+        saved_ios_app: ['Если файл открылся на экране, нажмите «Поделиться».', 'Для видео в «Фото» выберите «Сохранить видео», для других файлов «Сохранить в Файлы».', 'Нажмите «Готово», чтобы вернуться в RubyDown.'],
         check: 'Далее', checking: 'Компьютер проверяет ссылку…', image: 'Картинка', best: 'Лучшее', max: '(максимум)',
         quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
@@ -94,6 +100,8 @@
     const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
         (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
+    // true when opened from the home screen icon, as an app
+    const standalone = Boolean(navigator.standalone) || matchMedia('(display-mode: standalone)').matches;
     const $ = id => document.getElementById(id);
     const encoder = new TextEncoder();
 
@@ -460,7 +468,13 @@
 
         fillList($('homeSteps'), isIOS ? T.home_ios : T.home_android);
         $('savedTitle').textContent = isIOS ? T.saved_ios_title : T.saved_android_title;
-        fillList($('savedSteps'), isIOS ? T.saved_ios : T.saved_android);
+        fillList($('savedSteps'), isIOS ? (standalone ? T.saved_ios_app : T.saved_ios) : T.saved_android);
+        if (isIOS && standalone) {
+            // Opens the file over the app, so there is always a way back
+            $('saveBtn').target = '_blank';
+            $('saveBtn').rel = 'noopener';
+        }
+        setUpInstall();
 
         forgetLink();
         document.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => chooseType(b.dataset.type)));
@@ -496,12 +510,35 @@
             }
         });
 
-        const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-        pair(standalone);
-        window.addEventListener('hashchange', () => pair(standalone));
+        pair();
+        window.addEventListener('hashchange', pair);
     }
 
-    async function pair(standalone) {
+    /* Android installs from a manifest, which starts at an address without the key; the installed app
+       shares the browser's storage, so it still has it. An iPhone app has its own empty storage, so
+       there is no manifest there and the icon keeps the whole address, key included. */
+    function setUpInstall() {
+        if (isIOS) return;
+        const manifest = document.createElement('link');
+        manifest.rel = 'manifest';
+        manifest.href = 'manifest.webmanifest';
+        document.head.append(manifest);
+
+        let offer = null;
+        window.addEventListener('beforeinstallprompt', event => {
+            event.preventDefault();
+            offer = event;
+            $('installBtn').hidden = standalone;
+        });
+        $('installBtn').addEventListener('click', () => {
+            $('installBtn').hidden = true;
+            if (offer) offer.prompt();
+            offer = null;
+        });
+        window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; });
+    }
+
+    async function pair() {
         const fromAddress = location.hash.slice(1);
         const known = stored('rubydown-key');
         let text = /^[A-Za-z0-9_-]{43}$/.test(fromAddress) ? fromAddress : known;
@@ -518,7 +555,7 @@
         if (fromAddress !== text) history.replaceState(null, '', '#' + text);
         key = fromBase64Url(text);
         token = toBase64Url(await derive('api'));
-        $('homeHelp').hidden = Boolean(standalone);
+        $('homeHelp').hidden = standalone;
         connect();
     }
 

@@ -9,7 +9,11 @@
     <meta name="theme-color" content="#0b090a">
     <title>RubyDown</title>
     <link rel="icon" href="icon.png">
-    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <!-- Opens full screen from the iPhone home screen. The Android manifest is added by phone.js -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="RubyDown">
     <link rel="stylesheet" href="phone.css">
 </head>
 <body>
@@ -90,6 +94,8 @@
             </div>
             <button id="againBtn" type="button" hidden data-t="again"></button>
         </section>
+
+        <button id="installBtn" type="button" class="primary" hidden data-t="install"></button>
 
         <details id="homeHelp" class="card" hidden>
             <summary data-t="home_title"></summary>
