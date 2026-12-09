@@ -67,6 +67,13 @@ function parseTimeToSeconds(timeStr) {
     return 0;
 }
 
+// File names and server messages are untrusted text: escape them before using innerHTML
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+}
+
 // YouTube API initialization
 window.onYouTubeIframeAPIReady = function() {
     console.log("YouTube Iframe API is ready.");
@@ -461,9 +468,9 @@ async function handleUnifiedUpdate() {
                     html += `
                         <div class="update-item-card">
                             <div>
-                                <strong><i class="fa-solid fa-gift"></i> RubyDown:</strong> ${t('update_available')} (v${r.rubydown_latest})
+                                <strong><i class="fa-solid fa-gift"></i> RubyDown:</strong> ${t('update_available')} (v${escapeHtml(r.rubydown_latest)})
                             </div>
-                            <a href="${r.rubydown_url}" target="_blank" class="btn btn-sm btn-primary">
+                            <a href="${escapeHtml(r.rubydown_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">
                                 <i class="fa-solid fa-download"></i> ${t('download_update')}
                             </a>
                         </div>
@@ -473,7 +480,7 @@ async function handleUnifiedUpdate() {
                     html += `
                         <div class="update-item-card">
                             <div>
-                                <strong><i class="fa-solid fa-bolt"></i> yt-dlp:</strong> ${r.yt_dlp_msg}
+                                <strong><i class="fa-solid fa-bolt"></i> yt-dlp:</strong> ${escapeHtml(r.yt_dlp_msg)}
                             </div>
                             <button type="button" class="btn btn-sm btn-outline" onclick="handleUnifiedUpdate()">
                                 <i class="fa-solid fa-arrows-rotate"></i> ${t('update_btn')}
@@ -650,7 +657,8 @@ function setupPreview(info) {
         toggleNativeBtn.innerHTML = '<i class="fa-solid fa-play"></i> <span>' + (typeof t === 'function' ? t('native_player_btn') : 'נגן ישיר (HTML5)') + '</span>';
     }
 
-    if (info.is_youtube && info.video_id) {
+    // window.YT is missing when youtube.com could not be reached; fall back to the thumbnail
+    if (info.is_youtube && info.video_id && window.YT && window.YT.Player) {
         playerWrapper.style.display = 'block';
         imagePreviewWrapper.style.display = 'none';
         syncBar.style.display = 'flex';
@@ -1079,10 +1087,10 @@ function pollJobProgress(jobId) {
             progressStatusText.textContent = job.message || 'מעבד...';
 
             if (job.speed) {
-                progressSpeed.innerHTML = `<i class="fa-solid fa-gauge-high"></i> ${job.speed}`;
+                progressSpeed.innerHTML = `<i class="fa-solid fa-gauge-high"></i> ${escapeHtml(job.speed)}`;
             }
             if (job.eta) {
-                progressEta.innerHTML = `<i class="fa-regular fa-hourglass-half"></i> זמן נותר: ${job.eta}`;
+                progressEta.innerHTML = `<i class="fa-regular fa-hourglass-half"></i> ${t('eta_label')}${escapeHtml(job.eta)}`;
             }
 
             if (job.status === 'completed') {
@@ -1158,11 +1166,11 @@ async function loadHistory() {
                 item.innerHTML = `
                     <div class="history-item-left">
                         <i class="fa-solid ${icon} history-file-icon"></i>
-                        <span class="history-name" title="${file.name}">${file.name}</span>
+                        <span class="history-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                     </div>
                     <div class="history-meta">
-                        <span>${file.size}</span>
-                        <span>${file.modified}</span>
+                        <span>${escapeHtml(file.size)}</span>
+                        <span>${escapeHtml(file.modified)}</span>
                     </div>
                 `;
                 

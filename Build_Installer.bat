@@ -13,7 +13,7 @@ if %errorlevel% neq 0 (
 echo ==============================================
 echo 2/2 Compiling Setup Installer with Inno Setup...
 echo ==============================================
-"C:\Users\sagiv\AppData\Local\Programs\Inno Setup 7\ISCC.exe" installer.iss
+"%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe" installer.iss
 if %errorlevel% neq 0 (
     echo Inno Setup compilation failed!
     pause

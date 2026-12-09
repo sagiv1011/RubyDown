@@ -16,11 +16,13 @@ import time
 import re
 import uuid
 from pathlib import Path
-from flask import Flask, render_template, request, jsonify
+from urllib.parse import urlsplit
+from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
 
 APP_NAME = "RubyDown"
 APP_VERSION = "1.0.1"
+GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
 APPDATA_DIR = Path(os.environ.get('APPDATA', os.path.expanduser('~'))) / APP_NAME
@@ -50,6 +52,13 @@ def ensure_default_subfolders(base_path, lang='he'):
         base.mkdir(parents=True, exist_ok=True)
         target_names = SUBFOLDERS.get(lang, SUBFOLDERS['he'])
         
+        # A user may pick any folder (even the home folder, which already holds "Music").
+        # Renaming or removing folders is only safe inside a folder that RubyDown owns.
+        if base.name.lower() != APP_NAME.lower():
+            for name in target_names.values():
+                (base / name).mkdir(parents=True, exist_ok=True)
+            return
+
         # 1. Rename existing folders from other languages to target language
         for m_type in ('video', 'audio', 'image'):
             desired_name = target_names[m_type]
@@ -228,16 +237,17 @@ def get_engine_status():
     """Checks whether tools are detected and where they originate."""
     yt_path = get_tool_path('yt-dlp')
     ffmpeg_path = get_tool_path('ffmpeg')
-    
+
     yt_system = shutil.which('yt-dlp')
     ffmpeg_system = shutil.which('ffmpeg')
-    
-    yt_found = bool(yt_system or (LOCALAPPDATA_DIR / ('yt-dlp.exe' if os.name == 'nt' else 'yt-dlp')).exists())
-    ffmpeg_found = bool(ffmpeg_system or (LOCALAPPDATA_DIR / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')).exists())
-    
+
+    # get_tool_path returns the bare name only when the tool was not found anywhere
+    yt_found = yt_path != 'yt-dlp'
+    ffmpeg_found = ffmpeg_path != 'ffmpeg'
+
     yt_source = "מערכתי (System)" if yt_system else ("מבודד (RubyDown)" if yt_found else "לא נמצא")
     ffmpeg_source = "מערכתי (System)" if ffmpeg_system else ("מבודד (RubyDown)" if ffmpeg_found else "לא נמצא")
-    
+
     return {
         "yt_dlp": {"found": yt_found, "path": yt_path, "source": yt_source},
         "ffmpeg": {"found": ffmpeg_found, "path": ffmpeg_path, "source": ffmpeg_source}
@@ -330,13 +340,13 @@ def auto_install_missing_dependencies():
                         installed = True
             if not installed:
                 yt_dest = LOCALAPPDATA_DIR / ('yt-dlp.exe' if os.name == 'nt' else 'yt-dlp')
-            yt_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" if os.name == 'nt' else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
-            with DEPENDENCY_LOCK:
-                DEPENDENCY_STATE['step'] = 'מוריד מנוע yt-dlp...'
-                DEPENDENCY_STATE['percent'] = 5
-            download_file_with_progress(yt_url, yt_dest, 5, 30, 'מוריד מנוע yt-dlp...')
-            if os.name != 'nt':
-                os.chmod(yt_dest, 0o755)
+                yt_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" if os.name == 'nt' else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+                with DEPENDENCY_LOCK:
+                    DEPENDENCY_STATE['step'] = 'מוריד מנוע yt-dlp...'
+                    DEPENDENCY_STATE['percent'] = 5
+                download_file_with_progress(yt_url, yt_dest, 5, 30, 'מוריד מנוע yt-dlp...')
+                if os.name != 'nt':
+                    os.chmod(yt_dest, 0o755)
 
         # 2. FFmpeg
         eng = get_engine_status()
@@ -419,6 +429,71 @@ else:
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 
+LOCAL_HOSTNAMES = ('127.0.0.1', 'localhost')
+
+@app.before_request
+def block_foreign_requests():
+    """The server is for this app only: refuse requests that other websites send to it."""
+    if request.host.rsplit(':', 1)[0] not in LOCAL_HOSTNAMES:
+        abort(403)
+    origin = request.headers.get('Origin')
+    if origin and urlsplit(origin).netloc != request.host:
+        abort(403)
+    if request.path.startswith('/api/') and request.headers.get('Sec-Fetch-Site') == 'cross-site':
+        abort(403)
+
+def normalize_url(raw_url):
+    """Returns a safe http(s) URL, or None. Anything else could reach yt-dlp as an option."""
+    url = str(raw_url or '').strip()
+    if not url or any(c.isspace() for c in url):
+        return None
+    if '://' not in url and re.match(r'^[^\W_][\w-]*(\.[\w-]+)+(:\d+)?([/?#]|$)', url):
+        url = 'https://' + url
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ('http', 'https') or not parts.netloc:
+        return None
+    return url
+
+INVALID_URL_MSG = 'כתובת הקישור אינה תקינה. יש להזין כתובת שמתחילה ב-http או https.'
+
+def parse_version(text):
+    return tuple(int(n) for n in re.findall(r'\d+', str(text)))
+
+def kill_process_tree(proc):
+    if not proc or proc.poll() is not None:
+        return
+    try:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                           capture_output=True, creationflags=NO_WINDOW_FLAG)
+        else:
+            proc.kill()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+PARTIAL_SUFFIXES = ('.part', '.ytdl', '.tmp')
+
+def find_output_file(folder, stem=None, since=0.0, suffixes=None):
+    """Newest finished file in folder, filtered by exact name (without extension) or by age."""
+    matches = []
+    for p in folder.iterdir():
+        if not p.is_file() or p.suffix.lower() in PARTIAL_SUFFIXES:
+            continue
+        if suffixes and p.suffix.lower() not in suffixes:
+            continue
+        if stem is not None and p.stem != stem:
+            continue
+        if stem is None and p.stat().st_mtime < since:
+            continue
+        matches.append(p)
+    return max(matches, key=lambda f: f.stat().st_mtime).name if matches else ''
+
 def parse_time_to_seconds(time_str):
     if not time_str or not str(time_str).strip():
         return None
@@ -489,6 +564,11 @@ def index():
         current_dir=current_dir
     )
 
+@app.route('/app_icon.ico')
+def app_icon():
+    base_dir = sys._MEIPASS if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+    return send_from_directory(base_dir, 'app_icon.ico')
+
 @app.route('/api/config', methods=['GET', 'POST'])
 def handle_config():
     global CURRENT_CONFIG
@@ -497,7 +577,10 @@ def handle_config():
         new_dir = data.get('default_download_dir', '').strip()
         if new_dir:
             norm_dir = os.path.normpath(new_dir)
-            Path(norm_dir).mkdir(parents=True, exist_ok=True)
+            try:
+                Path(norm_dir).mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                return jsonify({'success': False, 'error': f'לא ניתן ליצור את התיקייה: {e}'}), 400
             ensure_default_subfolders(norm_dir, CURRENT_CONFIG.get("language", "he"))
             CURRENT_CONFIG['default_download_dir'] = norm_dir
         if 'language' in data:
@@ -534,7 +617,7 @@ def handle_config():
             'engines': engines
         })
 
-@app.route('/api/show-window', methods=['POST', 'GET'])
+@app.route('/api/show-window', methods=['POST'])
 def show_window_endpoint():
     try:
         from hotkey import bring_window_to_front
@@ -626,16 +709,15 @@ def update_all():
 
     # 2. Check GitHub Release for RubyDown
     try:
-        repo_url = "https://api.github.com/repos/sagiv1011/RubyDown/releases/latest"
+        repo_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
         r = requests.get(repo_url, timeout=5, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
         if r.status_code == 200:
             rel = r.json()
-            tag = rel.get('tag_name', '').lstrip('v').lstrip('V').strip('.')
-            curr_clean = APP_VERSION.lstrip('v').lstrip('V').strip('.')
-            if tag and tag != curr_clean:
+            tag = rel.get('tag_name', '').lstrip('vV').strip('.')
+            if parse_version(tag) > parse_version(APP_VERSION):
                 results['rubydown_status'] = 'has_update'
                 results['rubydown_latest'] = tag
-                results['rubydown_url'] = rel.get('html_url', 'https://github.com/sagiv1011/RubyDown/releases')
+                results['rubydown_url'] = rel.get('html_url', f'https://github.com/{GITHUB_REPO}/releases')
                 results['all_up_to_date'] = False
             else:
                 results['rubydown_status'] = 'up_to_date'
@@ -755,7 +837,10 @@ def inspect_url():
     
     if not url:
         return jsonify({'success': False, 'error': 'אנא הזן כתובת URL תקינה'}), 400
-    
+    url = normalize_url(url)
+    if not url:
+        return jsonify({'success': False, 'error': INVALID_URL_MSG}), 400
+
     # Guard: check if yt-dlp is available
     eng = get_engine_status()
     if not eng['yt_dlp']['found']:
@@ -818,9 +903,9 @@ def inspect_url():
             '--dump-single-json',
             '--no-warnings',
             '--no-playlist',
-            url
+            '--', url
         ]
-        
+
         try:
             proc = subprocess.run(
                 cmd,
@@ -844,7 +929,7 @@ def inspect_url():
                     '--no-warnings',
                     '--no-playlist',
                     '--extractor-args', 'youtube:player_client=tv,mweb,web',
-                    url
+                    '--', url
                 ]
                 try:
                     proc = subprocess.run(
@@ -925,7 +1010,7 @@ def inspect_url():
             {'id': 'm4a', 'label': 'M4A (AAC מקורי)', 'ext': 'm4a'}
         ]
         
-        is_image_only = (not has_video_stream and not video_resolutions and thumbnail) or ('photo' in extractor) or (info.get('_type') == 'image')
+        is_image_only = bool((not has_video_stream and not video_resolutions and thumbnail) or ('photo' in extractor) or (info.get('_type') == 'image'))
         
         return jsonify({
             'success': True,
@@ -974,7 +1059,16 @@ def get_unique_base_name(dest_folder: Path, base_name: str) -> str:
     return f"{clean_base} ({counter})"
 
 def run_download_job(job_id, params):
-    """Background worker to download media via yt-dlp or direct request."""
+    """Background worker. Any unexpected failure is reported on the job instead of leaving it stuck."""
+    try:
+        _download_media(job_id, params)
+    except Exception as e:
+        friendly = format_friendly_error(str(e), CURRENT_CONFIG.get('language', 'he'))
+        with JOBS_LOCK:
+            JOBS[job_id].update(status='error', error=friendly, message=friendly)
+
+def _download_media(job_id, params):
+    """Downloads media via yt-dlp or direct request."""
     url = params.get('url')
     media_type = params.get('media_type', 'video')
     quality = params.get('quality', 'best')
@@ -1010,11 +1104,14 @@ def run_download_job(job_id, params):
 
     media_title = params.get('title', '').strip()
     base_name = safe_custom_filename or media_title
+    unique_name = None
+    # A literal % in a folder or file name must be doubled, or yt-dlp reads it as a template field
     if base_name:
         unique_name = get_unique_base_name(dest_folder, base_name)
-        output_template = str(dest_folder / f"{unique_name}.%(ext)s")
+        output_template = str(dest_folder / unique_name).replace('%', '%%') + ".%(ext)s"
     else:
-        output_template = str(dest_folder / "%(title).200B.%(ext)s")
+        output_template = os.path.join(str(dest_folder).replace('%', '%%'), "%(title).200B.%(ext)s")
+    started_at = time.time() - 2
     yt_tool = get_tool_path('yt-dlp')
     ffmpeg_tool = get_tool_path('ffmpeg')
     
@@ -1045,27 +1142,24 @@ def run_download_job(job_id, params):
                         JOBS[job_id]['dest_folder'] = str(dest_folder)
                     return
             
-            thumb_template = output_template
-            cmd = [
-                yt_tool,
-                '--ffmpeg-location', os.path.dirname(ffmpeg_tool) if os.path.isabs(ffmpeg_tool) else '',
+            cmd = [yt_tool]
+            if os.path.isabs(ffmpeg_tool):
+                cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
+            cmd.extend([
                 '--write-thumbnail',
                 '--skip-download',
                 '--convert-thumbnails', 'png',
-                '-o', thumb_template,
+                '-o', output_template,
                 '--no-playlist',
-                url
-            ]
-            cmd = [c for c in cmd if c]
-            
-            res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG)
+                '--', url
+            ])
+
+            res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG, timeout=120)
+            created_file = ""
             if res.returncode == 0:
-                created_file = ""
-                for p in sorted(dest_folder.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True):
-                    if p.suffix.lower() in ('.png', '.jpg', '.webp'):
-                        created_file = p.name
-                        break
-                        
+                created_file = find_output_file(dest_folder, unique_name, started_at, ('.png', '.jpg', '.jpeg', '.webp'))
+
+            if created_file:
                 with JOBS_LOCK:
                     JOBS[job_id]['status'] = 'completed'
                     JOBS[job_id]['progress'] = 100
@@ -1073,14 +1167,15 @@ def run_download_job(job_id, params):
                     JOBS[job_id]['filename'] = created_file
                     JOBS[job_id]['dest_folder'] = str(dest_folder)
             else:
-                insp_cmd = [yt_tool, '--dump-single-json', '--no-playlist', url]
-                insp_res = subprocess.run(insp_cmd, capture_output=True, text=True, creationflags=NO_WINDOW_FLAG)
+                insp_cmd = [yt_tool, '--dump-single-json', '--no-playlist', '--', url]
+                insp_res = subprocess.run(insp_cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW_FLAG, timeout=60)
                 if insp_res.returncode == 0:
                     info = json.loads(insp_res.stdout)
-                    t_url = info.get('thumbnail')
+                    t_url = normalize_url(info.get('thumbnail'))
                     if t_url:
                         r = requests.get(t_url, timeout=15)
-                        safe_title = safe_custom_filename or re.sub(r'[\\/*?:"<>|]', "", info.get('title', 'image'))[:100]
+                        r.raise_for_status()
+                        safe_title = get_unique_base_name(dest_folder, safe_custom_filename or info.get('title', 'image')[:100])
                         fpath = dest_folder / f"{safe_title}.jpg"
                         with open(fpath, 'wb') as f:
                             f.write(r.content)
@@ -1092,7 +1187,7 @@ def run_download_job(job_id, params):
                             JOBS[job_id]['dest_folder'] = str(dest_folder)
                         return
                 raise Exception(res.stderr or 'שגיאה בשמירת התמונה')
-                
+
         except Exception as e:
             with JOBS_LOCK:
                 JOBS[job_id]['status'] = 'error'
@@ -1138,7 +1233,7 @@ def run_download_job(job_id, params):
             cmd.extend(['-f', 'bestvideo+bestaudio/best'])
         cmd.extend(['--merge-output-format', 'mp4'])
 
-    cmd.extend(['-o', output_template, url])
+    cmd.extend(['-o', output_template, '--', url])
 
     try:
         proc = subprocess.Popen(
@@ -1160,9 +1255,11 @@ def run_download_job(job_id, params):
         user_lang = CURRENT_CONFIG.get('language', 'he')
         for line in proc.stdout:
             with JOBS_LOCK:
-                if JOBS.get(job_id, {}).get('status') == 'cancelled':
-                    break
-                    
+                cancelled = JOBS.get(job_id, {}).get('status') == 'cancelled'
+            if cancelled:
+                kill_process_tree(proc)
+                break
+
             line_str = line.strip()
             if not line_str:
                 continue
@@ -1206,10 +1303,9 @@ def run_download_job(job_id, params):
                 return
                 
         if proc.returncode == 0:
-            if not last_filename and dest_folder.exists():
-                latest = max(dest_folder.iterdir(), key=lambda f: f.stat().st_mtime, default=None)
-                if latest:
-                    last_filename = latest.name
+            # The last "Destination:" line is often a temporary file that was merged or converted
+            final_name = find_output_file(dest_folder, unique_name, started_at)
+            last_filename = final_name or last_filename
 
             with JOBS_LOCK:
                 JOBS[job_id]['status'] = 'completed'
@@ -1238,7 +1334,20 @@ def start_download():
     url = params.get('url', '').strip()
     if not url:
         return jsonify({'success': False, 'error': 'חסר קישור'}), 400
-    
+    url = normalize_url(url)
+    if not url:
+        return jsonify({'success': False, 'error': INVALID_URL_MSG}), 400
+    params['url'] = url
+
+    if params.get('trim_enabled'):
+        try:
+            start_sec = parse_time_to_seconds(params.get('start_time'))
+            end_sec = parse_time_to_seconds(params.get('end_time'))
+        except ValueError:
+            return jsonify({'success': False, 'error': 'זמן החיתוך אינו תקין. הפורמט: HH:MM:SS:MS'}), 400
+        if end_sec is not None and end_sec <= (start_sec or 0):
+            return jsonify({'success': False, 'error': 'זמן הסיום חייב להיות אחרי זמן ההתחלה.'}), 400
+
     job_id = str(uuid.uuid4())
     with JOBS_LOCK:
         JOBS[job_id] = {
@@ -1280,17 +1389,7 @@ def cancel_download():
         job['status'] = 'cancelled'
         job['message'] = 'ההורדה בוטלה על ידי המשתמש'
         
-    if proc and proc.poll() is None:
-        try:
-            if os.name == 'nt':
-                subprocess.run(f"taskkill /F /T /PID {proc.pid}", shell=True, creationflags=NO_WINDOW_FLAG)
-            else:
-                proc.kill()
-        except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+    kill_process_tree(proc)
                 
     return jsonify({'success': True})
 
@@ -1330,7 +1429,7 @@ def get_history():
         target_dir = Path(CURRENT_CONFIG.get("default_download_dir"))
         if target_dir.exists():
             # Scan files directly in target_dir and in subfolders (וידאו, מוזיקה, תמונות)
-            all_files = [p for p in target_dir.rglob('*') if p.is_file()]
+            all_files = [p for p in target_dir.rglob('*') if p.is_file() and p.suffix.lower() not in PARTIAL_SUFFIXES]
             for p in sorted(all_files, key=lambda f: f.stat().st_mtime, reverse=True):
                 stat = p.stat()
                 size_mb = stat.st_size / (1024 * 1024)
@@ -1341,6 +1440,32 @@ def get_history():
                     'modified': time.strftime('%d/%m/%Y %H:%M', time.localtime(stat.st_mtime))
                 })
         return jsonify({'success': True, 'files': files[:15]})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/stream-preview', methods=['POST'])
+def stream_preview():
+    data = request.get_json(silent=True) or {}
+    url = data.get('url', '').strip()
+    if not url:
+        return jsonify({'success': False, 'error': 'נא להזין כתובת'}), 400
+    url = normalize_url(url)
+    if not url:
+        return jsonify({'success': False, 'error': INVALID_URL_MSG}), 400
+    try:
+        yt_tool = get_tool_path('yt-dlp')
+        cmd = [
+            yt_tool,
+            '-g',
+            '-f', '18/bestvideo[height<=720]+bestaudio/best[height<=720]/worst',
+            '--no-playlist',
+            '--', url
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG, timeout=25)
+        if res.returncode == 0 and res.stdout.strip():
+            stream_url = res.stdout.strip().splitlines()[0]
+            return jsonify({'success': True, 'stream_url': stream_url})
+        return jsonify({'success': False, 'error': 'לא ניתן לשלוף זרם תצוגה ישיר'}), 404
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
@@ -1365,26 +1490,3 @@ def init_app():
 if __name__ == '__main__':
     init_app()
     app.run(host='127.0.0.1', port=5000, debug=False)
-
-@app.route('/api/stream-preview', methods=['POST'])
-def stream_preview():
-    data = request.get_json(silent=True) or {}
-    url = data.get('url', '').strip()
-    if not url:
-        return jsonify({'success': False, 'error': 'נא להזין כתובת'}), 400
-    try:
-        yt_tool = get_tool_path('yt-dlp')
-        cmd = [
-            yt_tool,
-            '-g',
-            '-f', '18/bestvideo[height<=720]+bestaudio/best[height<=720]/worst',
-            '--no-playlist',
-            url
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG, timeout=25)
-        if res.returncode == 0 and res.stdout.strip():
-            stream_url = res.stdout.strip().splitlines()[0]
-            return jsonify({'success': True, 'stream_url': stream_url})
-        return jsonify({'success': False, 'error': 'לא ניתן לשלוף זרם תצוגה ישיר'}), 404
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
