@@ -1,0 +1,1390 @@
+import os
+import sys
+
+# Ensure stdout/stderr exist when running headless under pythonw.exe or PyInstaller
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, 'w')
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, 'w')
+
+import json
+import shutil
+import zipfile
+import subprocess
+import threading
+import time
+import re
+import uuid
+from pathlib import Path
+from flask import Flask, render_template, request, jsonify
+import requests
+
+APP_NAME = "RubyDown"
+APP_VERSION = "1.0.1"
+
+# Directories
+APPDATA_DIR = Path(os.environ.get('APPDATA', os.path.expanduser('~'))) / APP_NAME
+APPDATA_DIR.mkdir(parents=True, exist_ok=True)
+
+LOCALAPPDATA_DIR = Path(os.environ.get('LOCALAPPDATA', os.path.expanduser('~'))) / APP_NAME / "bin"
+LOCALAPPDATA_DIR.mkdir(parents=True, exist_ok=True)
+
+CONFIG_FILE = APPDATA_DIR / "config.json"
+
+# Subprocess creation flag: hide console windows completely on Windows
+NO_WINDOW_FLAG = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+
+SUBFOLDERS = {
+    'he': {'video': 'וידאו', 'audio': 'מוזיקה', 'image': 'תמונות'},
+    'en': {'video': 'Video', 'audio': 'Music', 'image': 'Images'},
+    'ru': {'video': 'Видео', 'audio': 'Музыка', 'image': 'Изображения'},
+}
+
+def get_subfolder_name(media_type, lang='he'):
+    lang_map = SUBFOLDERS.get(lang, SUBFOLDERS['he'])
+    return lang_map.get(media_type, lang_map['video'])
+
+def ensure_default_subfolders(base_path, lang='he'):
+    try:
+        base = Path(base_path)
+        base.mkdir(parents=True, exist_ok=True)
+        target_names = SUBFOLDERS.get(lang, SUBFOLDERS['he'])
+        
+        # 1. Rename existing folders from other languages to target language
+        for m_type in ('video', 'audio', 'image'):
+            desired_name = target_names[m_type]
+            desired_path = base / desired_name
+            
+            for other_lang, other_map in SUBFOLDERS.items():
+                if other_lang == lang:
+                    continue
+                other_name = other_map[m_type]
+                other_path = base / other_name
+                if other_path.exists() and other_path.is_dir() and other_name != desired_name:
+                    if not desired_path.exists():
+                        try:
+                            other_path.rename(desired_path)
+                        except Exception:
+                            pass
+                    else:
+                        try:
+                            for item in other_path.iterdir():
+                                dest_item = desired_path / item.name
+                                if not dest_item.exists():
+                                    shutil.move(str(item), str(dest_item))
+                            if not any(other_path.iterdir()):
+                                other_path.rmdir()
+                        except Exception:
+                            pass
+            desired_path.mkdir(parents=True, exist_ok=True)
+            
+        # 2. Clean up any remaining empty folders from other languages
+        for other_lang, other_map in SUBFOLDERS.items():
+            if other_lang == lang:
+                continue
+            for other_name in other_map.values():
+                p = base / other_name
+                if p.exists() and p.is_dir() and p.name not in target_names.values():
+                    try:
+                        if not any(p.iterdir()):
+                            p.rmdir()
+                    except Exception:
+                        pass
+    except Exception as e:
+        print(f"Error syncing subfolders: {e}")
+
+def get_initial_language():
+    """Detects initial language from Inno Setup registry entry or Windows UI language."""
+    if os.name == 'nt':
+        # 1. Check Registry set by Inno Setup installer
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\RubyDown") as key:
+                val, _ = winreg.QueryValueEx(key, "Language")
+                val_lower = str(val).lower()
+                if "heb" in val_lower:
+                    return "he"
+                elif "rus" in val_lower:
+                    return "ru"
+                elif "eng" in val_lower:
+                    return "en"
+        except Exception:
+            pass
+
+        # 2. Check Windows System UI Language
+        try:
+            import ctypes
+            lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0xFF
+            if lang_id == 0x0D:
+                return "he"
+            elif lang_id == 0x19:
+                return "ru"
+            else:
+                return "en"
+        except Exception:
+            pass
+
+    return "he"
+
+def set_windows_autostart(enable=True):
+    """Adds or removes RubyDown from Windows startup (Run registry key)."""
+    if os.name != 'nt':
+        return
+    try:
+        import winreg
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        app_name = "RubyDown"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as key:
+            if enable:
+                if getattr(sys, 'frozen', False):
+                    cmd = f'"{sys.executable}" --background'
+                else:
+                    pythonw = sys.executable.replace('python.exe', 'pythonw.exe')
+                    main_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'main.py')
+                    cmd = f'"{pythonw}" "{main_py}" --background'
+                winreg.SetValueEx(key, app_name, 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(key, app_name)
+                except FileNotFoundError:
+                    pass
+    except Exception as e:
+        print(f"Error updating autostart: {e}")
+
+def load_config():
+    """Loads config.json from APPDATA, or creates default."""
+    default_dir = str(Path(os.path.expanduser("~")) / "Downloads" / APP_NAME)
+    initial_lang = get_initial_language()
+    default_config = {
+        "default_download_dir": default_dir,
+        "version": APP_VERSION,
+        "first_run_completed": True,
+        "language": initial_lang,
+        "hotkey_enabled": True,
+        "hotkey": "Ctrl+Alt+R",
+        "autostart_enabled": True
+    }
+    
+    if not CONFIG_FILE.exists():
+        save_config(default_config)
+        return default_config
+        
+    try:
+        with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+            if "default_download_dir" not in cfg:
+                cfg["default_download_dir"] = default_dir
+            if "language" not in cfg:
+                cfg["language"] = initial_lang
+            if "hotkey_enabled" not in cfg:
+                cfg["hotkey_enabled"] = True
+            if "hotkey" not in cfg:
+                cfg["hotkey"] = "Ctrl+Alt+R"
+            if "autostart_enabled" not in cfg:
+                cfg["autostart_enabled"] = True
+            return cfg
+    except Exception:
+        return default_config
+
+def save_config(cfg):
+    try:
+        with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Error saving config: {e}")
+
+# Load initial config
+CURRENT_CONFIG = load_config()
+ensure_default_subfolders(CURRENT_CONFIG.get("default_download_dir"), CURRENT_CONFIG.get("language", "he"))
+
+def get_tool_path(tool_name):
+    r"""
+    Finds the tool (yt-dlp or ffmpeg).
+    1. Checks System PATH (User's already installed tools).
+    2. Checks Isolated AppData bin directory (%LOCALAPPDATA%\RubyDown\bin).
+    3. Checks local application bin directory.
+    """
+    exe_name = f"{tool_name}.exe" if os.name == 'nt' else tool_name
+    
+    # 1. System PATH
+    system_path = shutil.which(tool_name)
+    if system_path:
+        return system_path
+        
+    # 2. Isolated LocalAppData
+    isolated_path = LOCALAPPDATA_DIR / exe_name
+    if isolated_path.exists():
+        return str(isolated_path)
+        
+    # 3. Application bundle bin
+    app_base = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent
+    bundle_bin = app_base / "bin" / exe_name
+    if bundle_bin.exists():
+        return str(bundle_bin)
+        
+    return tool_name
+
+def get_engine_status():
+    """Checks whether tools are detected and where they originate."""
+    yt_path = get_tool_path('yt-dlp')
+    ffmpeg_path = get_tool_path('ffmpeg')
+    
+    yt_system = shutil.which('yt-dlp')
+    ffmpeg_system = shutil.which('ffmpeg')
+    
+    yt_found = bool(yt_system or (LOCALAPPDATA_DIR / ('yt-dlp.exe' if os.name == 'nt' else 'yt-dlp')).exists())
+    ffmpeg_found = bool(ffmpeg_system or (LOCALAPPDATA_DIR / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')).exists())
+    
+    yt_source = "מערכתי (System)" if yt_system else ("מבודד (RubyDown)" if yt_found else "לא נמצא")
+    ffmpeg_source = "מערכתי (System)" if ffmpeg_system else ("מבודד (RubyDown)" if ffmpeg_found else "לא נמצא")
+    
+    return {
+        "yt_dlp": {"found": yt_found, "path": yt_path, "source": yt_source},
+        "ffmpeg": {"found": ffmpeg_found, "path": ffmpeg_path, "source": ffmpeg_source}
+    }
+
+DEPENDENCY_STATE = {
+    'is_downloading': False,
+    'step': '',
+    'percent': 0,
+    'error': None
+}
+DEPENDENCY_LOCK = threading.Lock()
+
+def download_file_with_progress(url, dest_path, start_pct, end_pct, step_desc, headers=None):
+    global DEPENDENCY_STATE
+    dest_path = Path(dest_path)
+    temp_path = dest_path.with_suffix('.tmp')
+    
+    req_headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+    if headers:
+        req_headers.update(headers)
+        
+    with requests.get(url, headers=req_headers, stream=True, timeout=(15, 60)) as r:
+        r.raise_for_status()
+        total_size = int(r.headers.get('content-length', 0))
+        downloaded = 0
+        with open(temp_path, 'wb') as f:
+            for chunk in r.iter_content(chunk_size=131072):
+                if chunk:
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if total_size > 0:
+                        chunk_pct = downloaded / total_size
+                        current_pct = int(start_pct + chunk_pct * (end_pct - start_pct))
+                    else:
+                        current_pct = start_pct
+                    with DEPENDENCY_LOCK:
+                        DEPENDENCY_STATE['percent'] = min(current_pct, end_pct)
+                        DEPENDENCY_STATE['step'] = step_desc
+                        
+    if dest_path.exists():
+        try:
+            dest_path.unlink()
+        except Exception:
+            pass
+    temp_path.replace(dest_path)
+
+def try_winget_install(package_id):
+    if os.name != 'nt':
+        return False
+    winget_path = shutil.which('winget')
+    if not winget_path:
+        return False
+    try:
+        cmd = [
+            winget_path, 'install', '--id', package_id,
+            '--silent', '--accept-package-agreements', '--accept-source-agreements',
+            '--disable-interactivity'
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW_FLAG, timeout=120)
+        return res.returncode == 0
+    except Exception as err:
+        print(f"winget error for {package_id}: {err}")
+        return False
+
+def auto_install_missing_dependencies():
+    global DEPENDENCY_STATE
+    with DEPENDENCY_LOCK:
+        if DEPENDENCY_STATE['is_downloading']:
+            return
+        DEPENDENCY_STATE['is_downloading'] = True
+        DEPENDENCY_STATE['percent'] = 0
+        DEPENDENCY_STATE['error'] = None
+        DEPENDENCY_STATE['step'] = 'בודק רכיבים...'
+
+    try:
+        LOCALAPPDATA_DIR.mkdir(parents=True, exist_ok=True)
+        eng = get_engine_status()
+        
+        # 1. yt-dlp.exe
+        if not eng['yt_dlp']['found']:
+            installed = False
+            if shutil.which('winget'):
+                with DEPENDENCY_LOCK:
+                    DEPENDENCY_STATE['step'] = 'מתקין yt-dlp (WinGet)...'
+                    DEPENDENCY_STATE['percent'] = 5
+                if try_winget_install('yt-dlp.yt-dlp'):
+                    eng = get_engine_status()
+                    if eng['yt_dlp']['found']:
+                        installed = True
+            if not installed:
+                yt_dest = LOCALAPPDATA_DIR / ('yt-dlp.exe' if os.name == 'nt' else 'yt-dlp')
+            yt_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" if os.name == 'nt' else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+            with DEPENDENCY_LOCK:
+                DEPENDENCY_STATE['step'] = 'מוריד מנוע yt-dlp...'
+                DEPENDENCY_STATE['percent'] = 5
+            download_file_with_progress(yt_url, yt_dest, 5, 30, 'מוריד מנוע yt-dlp...')
+            if os.name != 'nt':
+                os.chmod(yt_dest, 0o755)
+
+        # 2. FFmpeg
+        eng = get_engine_status()
+        if not eng['ffmpeg']['found']:
+            installed = False
+            if shutil.which('winget'):
+                with DEPENDENCY_LOCK:
+                    DEPENDENCY_STATE['step'] = 'מתקין FFmpeg (WinGet)...'
+                    DEPENDENCY_STATE['percent'] = 35
+                if try_winget_install('Gyan.FFmpeg'):
+                    eng = get_engine_status()
+                    if eng['ffmpeg']['found']:
+                        installed = True
+            if not installed and os.name == 'nt':
+                ffmpeg_dest = LOCALAPPDATA_DIR / 'ffmpeg.exe'
+                ffprobe_dest = LOCALAPPDATA_DIR / 'ffprobe.exe'
+                temp_zip = LOCALAPPDATA_DIR / 'ffmpeg_pack.zip'
+                
+                ffmpeg_urls = [
+                    "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+                    "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+                ]
+                
+                downloaded_zip = False
+                for f_url in ffmpeg_urls:
+                    try:
+                        with DEPENDENCY_LOCK:
+                            DEPENDENCY_STATE['step'] = 'מוריד מנוע FFmpeg...'
+                            DEPENDENCY_STATE['percent'] = 35
+                        download_file_with_progress(f_url, temp_zip, 35, 85, 'מוריד מנוע FFmpeg...')
+                        downloaded_zip = True
+                        break
+                    except Exception as err:
+                        print(f"Failed to download from {f_url}: {err}")
+                        continue
+                        
+                if not downloaded_zip:
+                    raise RuntimeError("נכשלה הורדת FFmpeg מכל המקורות הזמינים.")
+                    
+                with DEPENDENCY_LOCK:
+                    DEPENDENCY_STATE['step'] = 'מחלץ רכיבי FFmpeg...'
+                    DEPENDENCY_STATE['percent'] = 90
+                    
+                with zipfile.ZipFile(temp_zip, 'r') as z:
+                    for name in z.namelist():
+                        basename = os.path.basename(name).lower()
+                        if basename == 'ffmpeg.exe':
+                            with z.open(name) as src, open(ffmpeg_dest, 'wb') as dst:
+                                shutil.copyfileobj(src, dst)
+                        elif basename == 'ffprobe.exe':
+                            with z.open(name) as src, open(ffprobe_dest, 'wb') as dst:
+                                shutil.copyfileobj(src, dst)
+                                
+                try:
+                    temp_zip.unlink()
+                except Exception:
+                    pass
+
+        with DEPENDENCY_LOCK:
+            DEPENDENCY_STATE['percent'] = 100
+            DEPENDENCY_STATE['step'] = 'ההתקנה הושלמה בהצלחה!'
+            DEPENDENCY_STATE['is_downloading'] = False
+
+    except Exception as e:
+        with DEPENDENCY_LOCK:
+            DEPENDENCY_STATE['error'] = str(e)
+            DEPENDENCY_STATE['is_downloading'] = False
+            DEPENDENCY_STATE['step'] = f'שגיאה: {e}'
+        print(f"Error installing dependencies: {e}")
+
+
+if getattr(sys, 'frozen', False):
+    template_folder = os.path.join(sys._MEIPASS, 'templates')
+    static_folder = os.path.join(sys._MEIPASS, 'static')
+    app = Flask(__name__, template_folder=template_folder, static_folder=static_folder)
+else:
+    app = Flask(__name__)
+
+# In-memory job tracker
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+
+def parse_time_to_seconds(time_str):
+    if not time_str or not str(time_str).strip():
+        return None
+    clean_str = str(time_str).strip()
+    try:
+        return max(0.0, float(clean_str))
+    except ValueError:
+        pass
+    parts = clean_str.replace('.', ':').split(':')
+    parts = [p.strip() for p in parts if p.strip() != '']
+    if len(parts) == 4:
+        h = int(parts[0])
+        m = int(parts[1])
+        s = int(parts[2])
+        ms_str = parts[3]
+        ms = float(ms_str) / (1000.0 if len(ms_str) >= 3 else 100.0)
+        return max(0.0, h * 3600 + m * 60 + s + ms)
+    elif len(parts) == 3:
+        p0, p1, p2 = parts
+        if len(p2) in (2, 3) and int(p0) < 60:
+            m = int(p0)
+            s = int(p1)
+            ms = float(p2) / (1000.0 if len(p2) >= 3 else 100.0)
+            return max(0.0, m * 60 + s + ms)
+        else:
+            h = int(p0)
+            m = int(p1)
+            s = float(p2)
+            return max(0.0, h * 3600 + m * 60 + s)
+    elif len(parts) == 2:
+        p0, p1 = parts
+        if len(p1) in (2, 3):
+            s = int(p0)
+            ms = float(p1) / (1000.0 if len(p1) >= 3 else 100.0)
+            return max(0.0, s + ms)
+        else:
+            return max(0.0, int(p0) * 60 + float(p1))
+    elif len(parts) == 1:
+        return max(0.0, float(parts[0]))
+    return None
+
+def format_seconds_to_hhmmssms(total_seconds):
+    if total_seconds is None or total_seconds < 0:
+        total_seconds = 0.0
+    total_hundredths = int(round(total_seconds * 100))
+    hundredths = total_hundredths % 100
+    total_secs = total_hundredths // 100
+    seconds = total_secs % 60
+    minutes = (total_secs // 60) % 60
+    hours = total_secs // 3600
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}:{hundredths:02d}"
+
+def is_direct_image_url(url):
+    clean_url = url.split('?')[0].lower()
+    return clean_url.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.svg', '.tiff', '.avif'))
+
+@app.route('/')
+def index():
+    cfg = load_config()
+    current_lang = cfg.get("language", "he")
+    current_dir = "rtl" if current_lang == "he" else "ltr"
+    return render_template(
+        'index.html',
+        app_name=APP_NAME,
+        app_version=APP_VERSION,
+        download_dir=cfg.get("default_download_dir"),
+        current_lang=current_lang,
+        current_dir=current_dir
+    )
+
+@app.route('/api/config', methods=['GET', 'POST'])
+def handle_config():
+    global CURRENT_CONFIG
+    if request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        new_dir = data.get('default_download_dir', '').strip()
+        if new_dir:
+            norm_dir = os.path.normpath(new_dir)
+            Path(norm_dir).mkdir(parents=True, exist_ok=True)
+            ensure_default_subfolders(norm_dir, CURRENT_CONFIG.get("language", "he"))
+            CURRENT_CONFIG['default_download_dir'] = norm_dir
+        if 'language' in data:
+            lang_val = str(data['language']).strip().lower()
+            if lang_val in ('he', 'en', 'ru'):
+                CURRENT_CONFIG['language'] = lang_val
+                ensure_default_subfolders(CURRENT_CONFIG.get("default_download_dir"), lang_val)
+        if 'hotkey_enabled' in data:
+            CURRENT_CONFIG['hotkey_enabled'] = bool(data['hotkey_enabled'])
+        if 'hotkey' in data:
+            CURRENT_CONFIG['hotkey'] = str(data['hotkey']).strip()
+        if 'autostart_enabled' in data:
+            CURRENT_CONFIG['autostart_enabled'] = bool(data['autostart_enabled'])
+            
+        save_config(CURRENT_CONFIG)
+        
+        # Sync Windows Autostart Registry entry
+        autostart_active = CURRENT_CONFIG.get('autostart_enabled', True) and CURRENT_CONFIG.get('hotkey_enabled', True)
+        set_windows_autostart(autostart_active)
+        
+        try:
+            from hotkey import hotkey_manager
+            hotkey_manager.update(CURRENT_CONFIG.get('hotkey_enabled', True), CURRENT_CONFIG.get('hotkey', 'Ctrl+Alt+R'))
+        except Exception as e:
+            print(f"Error updating hotkey: {e}")
+            
+        return jsonify({'success': True, 'config': CURRENT_CONFIG})
+    else:
+        CURRENT_CONFIG = load_config()
+        engines = get_engine_status()
+        return jsonify({
+            'success': True,
+            'config': CURRENT_CONFIG,
+            'engines': engines
+        })
+
+@app.route('/api/show-window', methods=['POST', 'GET'])
+def show_window_endpoint():
+    try:
+        from hotkey import bring_window_to_front
+        bring_window_to_front()
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/exit-app', methods=['POST'])
+def exit_app_endpoint():
+    def do_exit():
+        time.sleep(0.2)
+        try:
+            from tray import tray_manager
+            tray_manager.stop()
+        except Exception:
+            pass
+        try:
+            from hotkey import hotkey_manager
+            hotkey_manager.stop()
+        except Exception:
+            pass
+        os._exit(0)
+    threading.Thread(target=do_exit, daemon=True).start()
+    return jsonify({'success': True})
+
+@app.route('/api/select-folder', methods=['POST'])
+def select_folder():
+    """Opens native Windows folder selection dialog."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        
+        initial = CURRENT_CONFIG.get("default_download_dir", "")
+        chosen = filedialog.askdirectory(
+            initialdir=initial,
+            title="בחר תיקיית הורדות עבור RubyDown"
+        )
+        root.destroy()
+        
+        if chosen:
+            clean_chosen = os.path.normpath(chosen)
+            return jsonify({'success': True, 'selected_folder': clean_chosen})
+        return jsonify({'success': False, 'cancelled': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/update-all', methods=['POST'])
+def update_all():
+    """Unified update: checks and updates yt-dlp and checks GitHub repo for RubyDown releases."""
+    results = {
+        'yt_dlp_status': 'up_to_date',
+        'yt_dlp_msg': 'מעודכן לגרסה האחרונה',
+        'rubydown_status': 'up_to_date',
+        'rubydown_version': APP_VERSION,
+        'rubydown_latest': APP_VERSION,
+        'rubydown_url': '',
+        'ffmpeg_status': 'ok',
+        'all_up_to_date': True
+    }
+    
+    # 1. Update yt-dlp
+    yt_tool = get_tool_path('yt-dlp')
+    try:
+        cmd = [yt_tool, '-U']
+        res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG, timeout=25)
+        raw_out = (res.stdout.strip() + " " + res.stderr.strip()).strip()
+        if 'is up to date' in raw_out:
+            results['yt_dlp_status'] = 'up_to_date'
+            results['yt_dlp_msg'] = 'מנוע ההורדות מעודכן'
+        elif 'Updated' in raw_out:
+            results['yt_dlp_status'] = 'updated'
+            results['yt_dlp_msg'] = 'מנוע ההורדות עודכן בהצלחה!'
+        elif res.returncode == 0:
+            results['yt_dlp_status'] = 'up_to_date'
+            results['yt_dlp_msg'] = 'מנוע ההורדות מעודכן'
+        else:
+            results['yt_dlp_status'] = 'error'
+            results['yt_dlp_msg'] = 'שגיאה בבדיקת עדכון yt-dlp'
+            results['all_up_to_date'] = False
+    except Exception as e:
+        results['yt_dlp_status'] = 'error'
+        results['yt_dlp_msg'] = f"שגיאה בעדכון yt-dlp: {str(e)}"
+        results['all_up_to_date'] = False
+
+    # 2. Check GitHub Release for RubyDown
+    try:
+        repo_url = "https://api.github.com/repos/sagiv1011/RubyDown/releases/latest"
+        r = requests.get(repo_url, timeout=5, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
+        if r.status_code == 200:
+            rel = r.json()
+            tag = rel.get('tag_name', '').lstrip('v').lstrip('V').strip('.')
+            curr_clean = APP_VERSION.lstrip('v').lstrip('V').strip('.')
+            if tag and tag != curr_clean:
+                results['rubydown_status'] = 'has_update'
+                results['rubydown_latest'] = tag
+                results['rubydown_url'] = rel.get('html_url', 'https://github.com/sagiv1011/RubyDown/releases')
+                results['all_up_to_date'] = False
+            else:
+                results['rubydown_status'] = 'up_to_date'
+        else:
+            results['rubydown_status'] = 'up_to_date'
+    except Exception:
+        results['rubydown_status'] = 'up_to_date'
+
+    # 3. Check FFmpeg status
+    eng = get_engine_status()
+    if not eng['ffmpeg']['found']:
+        results['ffmpeg_status'] = 'missing'
+        results['all_up_to_date'] = False
+    else:
+        results['ffmpeg_status'] = 'ok'
+        
+    return jsonify({'success': True, 'results': results})
+
+
+@app.route('/api/dependencies/status', methods=['GET'])
+def get_dependency_status():
+    eng = get_engine_status()
+    with DEPENDENCY_LOCK:
+        state = dict(DEPENDENCY_STATE)
+    state['engines'] = eng
+    return jsonify(state)
+
+@app.route('/api/dependencies/install', methods=['POST'])
+def trigger_dependency_install():
+    threading.Thread(target=auto_install_missing_dependencies, daemon=True).start()
+    return jsonify({'success': True, 'message': 'התקנת רכיבים החלה ברקע'})
+
+
+def format_friendly_error(raw_error, lang='he'):
+    if not raw_error:
+        return 'שגיאה בעיבוד הקישור. אנא נסה שוב.' if lang == 'he' else 'Error processing link. Please try again.'
+        
+    err = str(raw_error).strip()
+    
+    # 1. Bot detection / Sign in
+    if any(k in err.lower() for k in ('not a bot', 'confirm you', 'sign in', 'captcha')):
+        if lang == 'he':
+            return 'יוטיוב דורש אימות משתמש (הגנת בוטים). מומלץ לנסות שוב בעוד מספר רגעים או להשתמש בקישור אחר.'
+        elif lang == 'ru':
+            return 'YouTube запрашивает проверку на бота. Пожалуйста, повторите попытку через несколько минут.'
+        else:
+            return 'YouTube requires verification (bot protection). Please try again in a few moments.'
+
+    # 2. Timeout
+    if any(k in err.lower() for k in ('timed out', 'timeout')):
+        if lang == 'he':
+            return 'החיבור לשרת ארך זמן רב מדי (פסק זמן). אנא בדוק את החיבור לרשת ונסה שוב.'
+        elif lang == 'ru':
+            return 'Превышено время ожидания ответа сервера. Проверьте подключение к сети.'
+        else:
+            return 'Connection timed out. Please check your network and try again.'
+
+    # 3. Video unavailable / deleted / private
+    if 'private video' in err.lower():
+        if lang == 'he':
+            return 'סרטון זה מוגדר כפרטי ואינו פתוח להורדה.'
+        elif lang == 'ru':
+            return 'Это приватное видео, доступ к нему ограничен.'
+        else:
+            return 'This video is private and cannot be downloaded.'
+
+    if any(k in err.lower() for k in ('unavailable', 'not available', 'removed')):
+        if lang == 'he':
+            return 'הסרטון אינו זמין (ייתכן שנמחק, הוגדר כפרטי, או חסום באזורך).'
+        elif lang == 'ru':
+            return 'Видео недоступно (удалено, скрыто или заблокировано в вашем регионе).'
+        else:
+            return 'This video is unavailable (deleted, private, or region-blocked).'
+
+    # 4. Rate limit / 429
+    if any(k in err.lower() for k in ('429', 'too many requests')):
+        if lang == 'he':
+            return 'נשלחו יותר מדי בקשות בזמן קצר. אנא המתן כדקה ונסה שוב.'
+        elif lang == 'ru':
+            return 'Слишком много запросов. Пожалуйста, подождите минуту и повторите попытку.'
+        else:
+            return 'Too many requests. Please wait a minute and try again.'
+
+    # 5. Members only
+    if 'members-only' in err.lower():
+        if lang == 'he':
+            return 'סרטון זה מיועד לחברי מועדון הערוץ בלבד.'
+        elif lang == 'ru':
+            return 'Это видео доступно только для спонсоров канала.'
+        else:
+            return 'This video is available to channel members only.'
+
+    # 6. Invalid URL / format
+    if any(k in err.lower() for k in ('is not a valid url', 'incomplete')):
+        if lang == 'he':
+            return 'כתובת הקישור שהוזנה אינה תקינה.'
+        elif lang == 'ru':
+            return 'Некорректная ссылка на медиа.'
+        else:
+            return 'The provided link is invalid.'
+
+    # Clean generic error: remove URLs, flags, and [youtube] tags
+    clean = re.sub(r'https?://\S+', '', err)
+    clean = re.sub(r'ERROR:\s*\[[^\]]+\]\s*', '', clean)
+    clean = re.sub(r'Use --\S+', '', clean)
+    clean = re.sub(r'\s+', ' ', clean).strip(' :.-')
+    
+    if len(clean) > 120:
+        clean = clean[:120] + '...'
+        
+    return clean or ('שגיאה בשליפת פרטי הקישור' if lang == 'he' else 'Error retrieving media details')
+
+@app.route('/api/inspect', methods=['POST'])
+def inspect_url():
+    data = request.get_json(silent=True) or {}
+    url = data.get('url', '').strip()
+    
+    if not url:
+        return jsonify({'success': False, 'error': 'אנא הזן כתובת URL תקינה'}), 400
+    
+    # Guard: check if yt-dlp is available
+    eng = get_engine_status()
+    if not eng['yt_dlp']['found']:
+        with DEPENDENCY_LOCK:
+            is_dl = DEPENDENCY_STATE['is_downloading']
+            pct = DEPENDENCY_STATE['percent']
+        if is_dl:
+            return jsonify({'success': False, 'error': f'מנועי ההורדה מותקנים ברקע כעת ({pct}%). אנא המתן מספר שניות ונסה שוב.'}), 503
+        else:
+            threading.Thread(target=auto_install_missing_dependencies, daemon=True).start()
+            return jsonify({'success': False, 'error': 'מנוע yt-dlp חסר במערכת. החלה הורדה מבודדת אוטומטית, נסה שוב בעוד רגע.'}), 503
+
+    # Direct image check
+    if is_direct_image_url(url):
+        filename = url.split('/')[-1].split('?')[0]
+        return jsonify({
+            'success': True,
+            'is_direct_image': True,
+            'is_image': True,
+            'title': filename or 'תמונה מהרשת',
+            'thumbnail': url,
+            'is_youtube': False,
+            'duration': 0,
+            'duration_formatted': '00:00:00:00',
+            'video_resolutions': [],
+            'audio_formats': [],
+            'extractor': 'Direct Image'
+        })
+        
+    try:
+        head = requests.head(url, timeout=3, allow_redirects=True, headers={'User-Agent': 'Mozilla/5.0'})
+        ct = head.headers.get('Content-Type', '').lower()
+        if ct.startswith('image/'):
+            filename = url.split('/')[-1].split('?')[0]
+            if not filename or '.' not in filename:
+                ext = ct.split('/')[-1].split(';')[0]
+                filename = f"image_{int(time.time())}.{ext}"
+            return jsonify({
+                'success': True,
+                'is_direct_image': True,
+                'is_image': True,
+                'title': filename,
+                'thumbnail': url,
+                'is_youtube': False,
+                'duration': 0,
+                'duration_formatted': '00:00:00:00',
+                'video_resolutions': [],
+                'audio_formats': [],
+                'extractor': 'Direct Image'
+            })
+    except Exception:
+        pass
+
+    # yt-dlp check
+    user_lang = CURRENT_CONFIG.get('language', 'he')
+    try:
+        yt_tool = get_tool_path('yt-dlp')
+        cmd = [
+            yt_tool,
+            '--dump-single-json',
+            '--no-warnings',
+            '--no-playlist',
+            url
+        ]
+        
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=45,
+                creationflags=NO_WINDOW_FLAG
+            )
+        except subprocess.TimeoutExpired:
+            return jsonify({'success': False, 'error': format_friendly_error('timeout', user_lang)}), 408
+        
+        # If bot check detected, attempt automatic fallback with mweb client
+        if proc.returncode != 0:
+            err_raw = proc.stderr.strip()
+            if any(k in err_raw.lower() for k in ('not a bot', 'confirm you', 'sign in')):
+                fallback_cmd = [
+                    yt_tool,
+                    '--dump-single-json',
+                    '--no-warnings',
+                    '--no-playlist',
+                    '--extractor-args', 'youtube:player_client=tv,mweb,web',
+                    url
+                ]
+                try:
+                    proc = subprocess.run(
+                        fallback_cmd,
+                        capture_output=True,
+                        text=True,
+                        encoding='utf-8',
+                        errors='replace',
+                        timeout=45,
+                        creationflags=NO_WINDOW_FLAG
+                    )
+                except subprocess.TimeoutExpired:
+                    return jsonify({'success': False, 'error': format_friendly_error('timeout', user_lang)}), 408
+        
+        if proc.returncode != 0:
+            err_msg = format_friendly_error(proc.stderr, user_lang)
+            return jsonify({'success': False, 'error': err_msg}), 400
+        
+        info = json.loads(proc.stdout)
+        
+        title = info.get('title', 'Unknown Title')
+        duration = info.get('duration', 0) or 0
+        video_id = info.get('id', '')
+        extractor = info.get('extractor', '').lower()
+        
+        is_youtube = 'youtube' in extractor or 'youtu.be' in url or 'youtube.com' in url
+        
+        thumbnail = info.get('thumbnail')
+        thumbnails = info.get('thumbnails', [])
+        if thumbnails:
+            best_thumb = max(thumbnails, key=lambda t: (t.get('width') or 0, t.get('height') or 0))
+            if best_thumb.get('url'):
+                thumbnail = best_thumb.get('url')
+        
+        if is_youtube and video_id and (not thumbnail or 'hqdefault' in thumbnail):
+            thumbnail = f"https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg"
+            
+        raw_formats = info.get('formats', [])
+        heights = set()
+        has_video_stream = False
+        for f in raw_formats:
+            h = f.get('height')
+            w = f.get('width')
+            vcodec = f.get('vcodec', 'none')
+            if vcodec != 'none':
+                has_video_stream = True
+            eff = None
+            if h and isinstance(h, int) and h >= 144:
+                eff = h
+            if w and isinstance(w, int) and w >= 144:
+                if h and h > w:
+                    eff = w
+            if eff:
+                heights.add(eff)
+                
+        sorted_heights = sorted(list(heights), reverse=True)
+        video_resolutions = []
+        for h in sorted_heights:
+            if h >= 2160:
+                label = f"4K ({h}p)"
+            elif h >= 1440:
+                label = f"2K ({h}p)"
+            elif h >= 1080:
+                label = f"1080p Full HD"
+            elif h >= 720:
+                label = f"720p HD"
+            else:
+                label = f"{h}p"
+            video_resolutions.append({'height': h, 'label': label})
+            
+        audio_formats = [
+            {'id': 'mp3_320', 'label': 'MP3 - 320 kbps (איכות מקסימלית)', 'ext': 'mp3'},
+            {'id': 'mp3_256', 'label': 'MP3 - 256 kbps', 'ext': 'mp3'},
+            {'id': 'mp3_192', 'label': 'MP3 - 192 kbps', 'ext': 'mp3'},
+            {'id': 'mp3_128', 'label': 'MP3 - 128 kbps', 'ext': 'mp3'},
+            {'id': 'wav', 'label': 'WAV (Lossless ללא דחיסה)', 'ext': 'wav'},
+            {'id': 'flac', 'label': 'FLAC (Lossless Studio Quality)', 'ext': 'flac'},
+            {'id': 'm4a', 'label': 'M4A (AAC מקורי)', 'ext': 'm4a'}
+        ]
+        
+        is_image_only = (not has_video_stream and not video_resolutions and thumbnail) or ('photo' in extractor) or (info.get('_type') == 'image')
+        
+        return jsonify({
+            'success': True,
+            'title': title,
+            'duration': duration,
+            'duration_formatted': format_seconds_to_hhmmssms(duration),
+            'thumbnail': thumbnail,
+            'video_id': video_id,
+            'is_youtube': is_youtube,
+            'is_direct_image': is_image_only,
+            'is_image': is_image_only,
+            'video_resolutions': video_resolutions,
+            'audio_formats': audio_formats,
+            'extractor': extractor.capitalize() if extractor else 'Web'
+        })
+        
+    except subprocess.TimeoutExpired:
+        return jsonify({'success': False, 'error': 'הבקשה חרגה ממגבלת הזמן (Timeout)'}), 504
+    except Exception as e:
+        return jsonify({'success': False, 'error': f'שגיאה לא צפויה: {str(e)}'}), 500
+
+def get_unique_base_name(dest_folder: Path, base_name: str) -> str:
+    clean_base = re.sub(r'[\\/*?:"<>|]', '', base_name).strip().rstrip('. ')
+    if len(clean_base) > 180:
+        clean_base = clean_base[:180].rstrip('. ')
+    if not clean_base:
+        clean_base = 'media'
+        
+    if not dest_folder.exists():
+        return clean_base
+        
+    existing_stems = set()
+    try:
+        for p in dest_folder.iterdir():
+            if p.is_file() and not p.name.endswith(('.part', '.ytdl', '.tmp')):
+                existing_stems.add(p.stem.lower())
+    except Exception:
+        return clean_base
+        
+    if clean_base.lower() not in existing_stems:
+        return clean_base
+        
+    counter = 1
+    while f"{clean_base} ({counter})".lower() in existing_stems:
+        counter += 1
+    return f"{clean_base} ({counter})"
+
+def run_download_job(job_id, params):
+    """Background worker to download media via yt-dlp or direct request."""
+    url = params.get('url')
+    media_type = params.get('media_type', 'video')
+    quality = params.get('quality', 'best')
+    trim_enabled = params.get('trim_enabled', False)
+    start_time_str = params.get('start_time', '')
+    end_time_str = params.get('end_time', '')
+    custom_dir = params.get('custom_dir', '').strip() or params.get('target_dir', '').strip()
+    custom_filename = params.get('custom_filename', '').strip()
+    
+    # Determine destination folder (custom per-file or default with media subfolder)
+    if custom_dir and os.path.isdir(custom_dir):
+        dest_folder = Path(custom_dir)
+    else:
+        base_dir = Path(CURRENT_CONFIG.get("default_download_dir"))
+        user_lang = CURRENT_CONFIG.get("language", "he")
+        subfolder_name = get_subfolder_name(media_type, user_lang)
+        dest_folder = base_dir / subfolder_name
+        
+    dest_folder.mkdir(parents=True, exist_ok=True)
+
+    # Sanitize custom filename if provided
+    safe_custom_filename = ""
+    if custom_filename:
+        safe_custom_filename = re.sub(r'[\\/*?:"<>|]', "", custom_filename).strip().rstrip('. ')
+        for ext in ('.mp4', '.mkv', '.webm', '.avi', '.mp3', '.m4a', '.wav', '.flac', '.jpg', '.jpeg', '.png', '.webp'):
+            if safe_custom_filename.lower().endswith(ext):
+                safe_custom_filename = safe_custom_filename[:-len(ext)].rstrip('. ')
+                break
+
+    with JOBS_LOCK:
+        JOBS[job_id]['status'] = 'downloading'
+        JOBS[job_id]['message'] = 'מתחיל בהורדה...'
+
+    media_title = params.get('title', '').strip()
+    base_name = safe_custom_filename or media_title
+    if base_name:
+        unique_name = get_unique_base_name(dest_folder, base_name)
+        output_template = str(dest_folder / f"{unique_name}.%(ext)s")
+    else:
+        output_template = str(dest_folder / "%(title).200B.%(ext)s")
+    yt_tool = get_tool_path('yt-dlp')
+    ffmpeg_tool = get_tool_path('ffmpeg')
+    
+    # Handle Image Download
+    if media_type == 'image':
+        try:
+            with JOBS_LOCK:
+                JOBS[job_id]['message'] = 'מוריד תמונה באיכות מקסימלית...'
+                JOBS[job_id]['progress'] = 30
+                
+            if is_direct_image_url(url):
+                resp = requests.get(url, stream=True, timeout=20)
+                if resp.status_code == 200:
+                    orig_filename = url.split('/')[-1].split('?')[0] or f"image_{int(time.time())}.jpg"
+                    ext = orig_filename.split('.')[-1] if '.' in orig_filename else 'jpg'
+                    base_img = safe_custom_filename or orig_filename.rsplit('.', 1)[0]
+                    unique_img = get_unique_base_name(dest_folder, base_img)
+                    filename = f"{unique_img}.{ext}" 
+                    file_path = dest_folder / filename
+                    with open(file_path, 'wb') as f:
+                        for chunk in resp.iter_content(chunk_size=8192):
+                            f.write(chunk)
+                    with JOBS_LOCK:
+                        JOBS[job_id]['status'] = 'completed'
+                        JOBS[job_id]['progress'] = 100
+                        JOBS[job_id]['message'] = 'התמונה ירדה בהצלחה!'
+                        JOBS[job_id]['filename'] = filename
+                        JOBS[job_id]['dest_folder'] = str(dest_folder)
+                    return
+            
+            thumb_template = output_template
+            cmd = [
+                yt_tool,
+                '--ffmpeg-location', os.path.dirname(ffmpeg_tool) if os.path.isabs(ffmpeg_tool) else '',
+                '--write-thumbnail',
+                '--skip-download',
+                '--convert-thumbnails', 'png',
+                '-o', thumb_template,
+                '--no-playlist',
+                url
+            ]
+            cmd = [c for c in cmd if c]
+            
+            res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG)
+            if res.returncode == 0:
+                created_file = ""
+                for p in sorted(dest_folder.iterdir(), key=lambda f: f.stat().st_mtime, reverse=True):
+                    if p.suffix.lower() in ('.png', '.jpg', '.webp'):
+                        created_file = p.name
+                        break
+                        
+                with JOBS_LOCK:
+                    JOBS[job_id]['status'] = 'completed'
+                    JOBS[job_id]['progress'] = 100
+                    JOBS[job_id]['message'] = 'תמונת המקור באיכות מקסימלית הורדה בהצלחה!'
+                    JOBS[job_id]['filename'] = created_file
+                    JOBS[job_id]['dest_folder'] = str(dest_folder)
+            else:
+                insp_cmd = [yt_tool, '--dump-single-json', '--no-playlist', url]
+                insp_res = subprocess.run(insp_cmd, capture_output=True, text=True, creationflags=NO_WINDOW_FLAG)
+                if insp_res.returncode == 0:
+                    info = json.loads(insp_res.stdout)
+                    t_url = info.get('thumbnail')
+                    if t_url:
+                        r = requests.get(t_url, timeout=15)
+                        safe_title = safe_custom_filename or re.sub(r'[\\/*?:"<>|]', "", info.get('title', 'image'))[:100]
+                        fpath = dest_folder / f"{safe_title}.jpg"
+                        with open(fpath, 'wb') as f:
+                            f.write(r.content)
+                        with JOBS_LOCK:
+                            JOBS[job_id]['status'] = 'completed'
+                            JOBS[job_id]['progress'] = 100
+                            JOBS[job_id]['message'] = 'תמונת המקור הורדה בהצלחה!'
+                            JOBS[job_id]['filename'] = fpath.name
+                            JOBS[job_id]['dest_folder'] = str(dest_folder)
+                        return
+                raise Exception(res.stderr or 'שגיאה בשמירת התמונה')
+                
+        except Exception as e:
+            with JOBS_LOCK:
+                JOBS[job_id]['status'] = 'error'
+                JOBS[job_id]['error'] = str(e)
+        return
+
+    # Handle Video or Audio Download
+    start_sec = parse_time_to_seconds(start_time_str) if trim_enabled else None
+    end_sec = parse_time_to_seconds(end_time_str) if trim_enabled else None
+    
+    cmd = [yt_tool, '--newline', '--no-playlist']
+    
+    if os.path.isabs(ffmpeg_tool):
+        cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
+    
+    if trim_enabled and (start_sec is not None or end_sec is not None):
+        s_val = f"{start_sec:.2f}" if start_sec is not None else "0"
+        e_val = f"{end_sec:.2f}" if end_sec is not None else "inf"
+        cmd.extend([
+            '--download-sections', f"*{s_val}-{e_val}",
+            '--force-keyframes-at-cuts'
+        ])
+
+    if media_type == 'audio':
+        cmd.extend(['-x'])
+        if quality == 'mp3_320':
+            cmd.extend(['--audio-format', 'mp3', '--audio-quality', '0'])
+        elif quality == 'mp3_256':
+            cmd.extend(['--audio-format', 'mp3', '--audio-quality', '1'])
+        elif quality == 'mp3_192':
+            cmd.extend(['--audio-format', 'mp3', '--audio-quality', '2'])
+        elif quality == 'mp3_128':
+            cmd.extend(['--audio-format', 'mp3', '--audio-quality', '5'])
+        elif quality in ('wav', 'flac', 'm4a'):
+            cmd.extend(['--audio-format', quality])
+        else:
+            cmd.extend(['--audio-format', 'mp3', '--audio-quality', '0'])
+    else:
+        if quality and quality.isdigit():
+            h = int(quality)
+            cmd.extend(['-f', f"bestvideo[height<={h}]+bestaudio/bestvideo[width<={h}]+bestaudio/best[height<={h}]/best[width<={h}]/best"])
+        else:
+            cmd.extend(['-f', 'bestvideo+bestaudio/best'])
+        cmd.extend(['--merge-output-format', 'mp4'])
+
+    cmd.extend(['-o', output_template, url])
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            bufsize=1,
+            creationflags=NO_WINDOW_FLAG
+        )
+        
+        with JOBS_LOCK:
+            JOBS[job_id]['proc'] = proc
+            
+        last_filename = ""
+        last_error_line = ""
+        user_lang = CURRENT_CONFIG.get('language', 'he')
+        for line in proc.stdout:
+            with JOBS_LOCK:
+                if JOBS.get(job_id, {}).get('status') == 'cancelled':
+                    break
+                    
+            line_str = line.strip()
+            if not line_str:
+                continue
+            if 'error' in line_str.lower() or 'exception' in line_str.lower():
+                last_error_line = line_str
+                
+            if '[download]' in line_str:
+                match_pct = re.search(r'(\d+(?:\.\d+)?)%', line_str)
+                match_speed = re.search(r'at\s+([~0-9\.]+\s*(?:[KMG]iB/s|B/s))', line_str)
+                match_eta = re.search(r'ETA\s+([0-9:]+)', line_str)
+                match_dest = re.search(r'Destination:\s+(.+)', line_str)
+                
+                with JOBS_LOCK:
+                    if match_pct:
+                        JOBS[job_id]['progress'] = min(99.0, float(match_pct.group(1)))
+                    if match_speed:
+                        JOBS[job_id]['speed'] = match_speed.group(1)
+                    if match_eta:
+                        JOBS[job_id]['eta'] = match_eta.group(1)
+                    if match_dest:
+                        last_filename = Path(match_dest.group(1).strip()).name
+                        JOBS[job_id]['filename'] = last_filename
+                    JOBS[job_id]['message'] = 'מוריד נתונים...'
+                    
+            elif any(k in line_str for k in ('[ffmpeg]', '[ExtractAudio]', '[Merger]', '[FixupM3u8]')):
+                with JOBS_LOCK:
+                    JOBS[job_id]['status'] = 'processing'
+                    JOBS[job_id]['progress'] = 98.0
+                    JOBS[job_id]['message'] = 'מעבד ומשלב מדיה (FFmpeg)...'
+            elif 'Merging formats into' in line_str:
+                match_merge = re.search(r'Merging formats into "(.+?)"', line_str)
+                if match_merge:
+                    last_filename = Path(match_merge.group(1)).name
+                    with JOBS_LOCK:
+                        JOBS[job_id]['filename'] = last_filename
+
+        proc.wait()
+        
+        with JOBS_LOCK:
+            if JOBS.get(job_id, {}).get('status') == 'cancelled':
+                return
+                
+        if proc.returncode == 0:
+            if not last_filename and dest_folder.exists():
+                latest = max(dest_folder.iterdir(), key=lambda f: f.stat().st_mtime, default=None)
+                if latest:
+                    last_filename = latest.name
+
+            with JOBS_LOCK:
+                JOBS[job_id]['status'] = 'completed'
+                JOBS[job_id]['progress'] = 100.0
+                JOBS[job_id]['filename'] = last_filename
+                JOBS[job_id]['dest_folder'] = str(dest_folder)
+                JOBS[job_id]['message'] = 'ההורדה הושלמה בהצלחה!'
+        else:
+            with JOBS_LOCK:
+                if JOBS.get(job_id, {}).get('status') != 'cancelled':
+                    friendly = format_friendly_error(last_error_line or 'שגיאה במהלך ההורדה.', user_lang)
+                    JOBS[job_id]['status'] = 'error'
+                    JOBS[job_id]['error'] = friendly
+                    JOBS[job_id]['message'] = friendly
+                
+    except Exception as e:
+        with JOBS_LOCK:
+            friendly = format_friendly_error(str(e), CURRENT_CONFIG.get('language', 'he'))
+            JOBS[job_id]['status'] = 'error'
+            JOBS[job_id]['error'] = friendly
+            JOBS[job_id]['message'] = friendly
+
+@app.route('/api/download', methods=['POST'])
+def start_download():
+    params = request.get_json(silent=True) or {}
+    url = params.get('url', '').strip()
+    if not url:
+        return jsonify({'success': False, 'error': 'חסר קישור'}), 400
+    
+    job_id = str(uuid.uuid4())
+    with JOBS_LOCK:
+        JOBS[job_id] = {
+            'status': 'starting',
+            'progress': 0.0,
+            'speed': '',
+            'eta': '',
+            'message': 'מאתחל הורדה...',
+            'filename': '',
+            'dest_folder': '',
+            'error': None
+        }
+        
+    t = threading.Thread(target=run_download_job, args=(job_id, params), daemon=True)
+    t.start()
+    
+    return jsonify({'success': True, 'job_id': job_id})
+
+@app.route('/api/progress/<job_id>', methods=['GET'])
+def get_progress(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return jsonify({'success': False, 'error': 'Job not found'}), 404
+        clean_job = {k: v for k, v in job.items() if k != 'proc'}
+        return jsonify({'success': True, 'job': clean_job})
+
+@app.route('/api/cancel-download', methods=['POST'])
+def cancel_download():
+    data = request.get_json(silent=True) or {}
+    job_id = data.get('job_id')
+    
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return jsonify({'success': False, 'error': 'Job not found'}), 404
+        
+        proc = job.get('proc')
+        job['status'] = 'cancelled'
+        job['message'] = 'ההורדה בוטלה על ידי המשתמש'
+        
+    if proc and proc.poll() is None:
+        try:
+            if os.name == 'nt':
+                subprocess.run(f"taskkill /F /T /PID {proc.pid}", shell=True, creationflags=NO_WINDOW_FLAG)
+            else:
+                proc.kill()
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+                
+    return jsonify({'success': True})
+
+@app.route('/api/open-folder', methods=['POST'])
+def open_download_folder():
+    """Opens target folder, and if filename provided, highlights/selects it."""
+    data = request.get_json(silent=True) or {}
+    filename = data.get('filename', '')
+    dest_dir = data.get('folder', '')
+    
+    target_folder = os.path.normpath(dest_dir if dest_dir and os.path.isdir(dest_dir) else CURRENT_CONFIG.get("default_download_dir"))
+    
+    try:
+        if os.name == 'nt':
+            if filename:
+                clean_filename = os.path.basename(filename.strip().strip('"').strip("'"))
+                target_file = os.path.join(target_folder, clean_filename)
+                if os.path.exists(target_file):
+                    cmd = f'explorer.exe /select,"{os.path.normpath(target_file)}"'
+                    subprocess.Popen(cmd, shell=False, creationflags=NO_WINDOW_FLAG)
+                    return jsonify({'success': True, 'selected': target_file})
+            cmd = f'explorer.exe "{target_folder}"'
+            subprocess.Popen(cmd, shell=False, creationflags=NO_WINDOW_FLAG)
+            return jsonify({'success': True, 'opened_folder': target_folder})
+        else:
+            # Linux / macOS
+            opener = 'xdg-open' if sys.platform.startswith('linux') else 'open'
+            subprocess.Popen([opener, target_folder])
+            return jsonify({'success': True, 'opened_folder': target_folder})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/downloads/history', methods=['GET'])
+def get_history():
+    try:
+        files = []
+        target_dir = Path(CURRENT_CONFIG.get("default_download_dir"))
+        if target_dir.exists():
+            # Scan files directly in target_dir and in subfolders (וידאו, מוזיקה, תמונות)
+            all_files = [p for p in target_dir.rglob('*') if p.is_file()]
+            for p in sorted(all_files, key=lambda f: f.stat().st_mtime, reverse=True):
+                stat = p.stat()
+                size_mb = stat.st_size / (1024 * 1024)
+                files.append({
+                    'name': p.name,
+                    'folder': str(p.parent),
+                    'size': f"{size_mb:.2f} MB" if size_mb >= 1 else f"{stat.st_size / 1024:.1f} KB",
+                    'modified': time.strftime('%d/%m/%Y %H:%M', time.localtime(stat.st_mtime))
+                })
+        return jsonify({'success': True, 'files': files[:15]})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+def init_app():
+    global CURRENT_CONFIG
+    CURRENT_CONFIG = load_config()
+    base_dir = Path(CURRENT_CONFIG.get("default_download_dir"))
+    user_lang = CURRENT_CONFIG.get("language", "he")
+    ensure_default_subfolders(base_dir, user_lang)
+    if CURRENT_CONFIG.get('hotkey_enabled', True) and CURRENT_CONFIG.get('autostart_enabled', True):
+        set_windows_autostart(True)
+
+    # Check if engines are missing; if so, trigger silent auto-download in background
+    try:
+        eng = get_engine_status()
+        if not eng['yt_dlp']['found'] or not eng['ffmpeg']['found']:
+            print("Missing dependencies detected on startup, starting background auto-downloader...")
+            threading.Thread(target=auto_install_missing_dependencies, daemon=True).start()
+    except Exception as e:
+        print(f"Startup dependency check error: {e}")
+
+if __name__ == '__main__':
+    init_app()
+    app.run(host='127.0.0.1', port=5000, debug=False)
+
+@app.route('/api/stream-preview', methods=['POST'])
+def stream_preview():
+    data = request.get_json(silent=True) or {}
+    url = data.get('url', '').strip()
+    if not url:
+        return jsonify({'success': False, 'error': 'נא להזין כתובת'}), 400
+    try:
+        yt_tool = get_tool_path('yt-dlp')
+        cmd = [
+            yt_tool,
+            '-g',
+            '-f', '18/bestvideo[height<=720]+bestaudio/best[height<=720]/worst',
+            '--no-playlist',
+            url
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, errors='replace', creationflags=NO_WINDOW_FLAG, timeout=25)
+        if res.returncode == 0 and res.stdout.strip():
+            stream_url = res.stdout.strip().splitlines()[0]
+            return jsonify({'success': True, 'stream_url': stream_url})
+        return jsonify({'success': False, 'error': 'לא ניתן לשלוף זרם תצוגה ישיר'}), 404
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500

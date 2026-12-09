@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+Output/
+
+# Third-party binaries (see README for the download link)
+tools/*.exe
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local settings and secrets
+.env
+.claude/
