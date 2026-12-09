@@ -470,9 +470,13 @@ async function handleUnifiedUpdate() {
                             <div>
                                 <strong><i class="fa-solid fa-gift"></i> RubyDown:</strong> ${t('update_available')} (v${escapeHtml(r.rubydown_latest)})
                             </div>
+                            ${r.can_auto_install ? `
+                            <button type="button" id="installUpdateBtn" class="btn btn-sm btn-primary" onclick="installUpdate()">
+                                <i class="fa-solid fa-download"></i> ${t('install_update')}
+                            </button>` : `
                             <a href="${escapeHtml(r.rubydown_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">
                                 <i class="fa-solid fa-download"></i> ${t('download_update')}
-                            </a>
+                            </a>`}
                         </div>
                     `;
                 }
@@ -509,6 +513,48 @@ async function handleUnifiedUpdate() {
         btnText.textContent = 'עדכון';
         feedback.textContent = 'שגיאת תקשורת: ' + e.message;
     }
+}
+
+// Download the new version, install it and restart (installed app only)
+async function installUpdate() {
+    const feedback = document.getElementById('updateFeedback');
+    const show = (icon, text) => {
+        feedback.innerHTML = `<i class="fa-solid ${icon}"></i> ${escapeHtml(text)}`;
+    };
+    const fail = (reason) => show('fa-circle-xmark', `${t('update_failed')} ${reason || ''}`);
+    document.getElementById('installUpdateBtn').disabled = true;
+
+    try {
+        const res = await fetch('/api/update/install', { method: 'POST' });
+        const data = await res.json();
+        if (!data.success) {
+            fail(data.error);
+            return;
+        }
+    } catch (e) {
+        fail(e.message);
+        return;
+    }
+
+    show('fa-spinner fa-spin', `${t('update_downloading')} 0%`);
+    const timer = setInterval(async () => {
+        try {
+            const state = await (await fetch('/api/update/status')).json();
+            if (state.status === 'downloading') {
+                show('fa-spinner fa-spin', `${t('update_downloading')} ${state.percent}%`);
+            } else if (state.status === 'installing') {
+                clearInterval(timer);
+                show('fa-spinner fa-spin', t('update_installing'));
+            } else if (state.status === 'error') {
+                clearInterval(timer);
+                fail(state.error);
+            }
+        } catch (e) {
+            // the app closed in order to install
+            clearInterval(timer);
+            show('fa-spinner fa-spin', t('update_installing'));
+        }
+    }, 500);
 }
 
 // Inspect URL

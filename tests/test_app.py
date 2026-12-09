@@ -8,6 +8,7 @@ and served from 127.0.0.1, and are skipped when yt-dlp or FFmpeg are not install
 """
 import ctypes
 import functools
+import hashlib
 import http.server
 import os
 import shutil
@@ -169,6 +170,67 @@ class ApiTests(unittest.TestCase):
         with mock.patch.dict(rd.CURRENT_CONFIG, {'default_download_dir': str(base)}):
             names = [f['name'] for f in self.client.get('/api/downloads/history').get_json()['files']]
         self.assertEqual(names, ['done.mp4'])
+
+
+class UpdateTests(unittest.TestCase):
+    """In-app update. The network, the installer and quitting are all faked."""
+
+    PAYLOAD = b'fake installer'
+
+    def release(self, tag='v99.0.0', url=None, digest=None):
+        return {'tag_name': tag, 'html_url': 'https://example.invalid', 'assets': [{
+            'name': rd.INSTALLER_NAME,
+            'browser_download_url': url or rd.UPDATE_DOWNLOAD_PREFIX + f'{tag}/{rd.INSTALLER_NAME}',
+            'digest': digest or 'sha256:' + hashlib.sha256(self.PAYLOAD).hexdigest(),
+            'size': len(self.PAYLOAD)}]}
+
+    def run_update(self, release):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.iter_content.return_value = [self.PAYLOAD]
+        rd.UPDATE_STATE.update(status='downloading', percent=0, error=None)
+        with mock.patch.object(rd, 'fetch_latest_release', return_value=release), \
+             mock.patch.object(rd.requests, 'get', return_value=response), \
+             mock.patch.object(rd, 'launch_installer') as launch, \
+             mock.patch.object(rd, 'quit_app') as quit_app, \
+             mock.patch.object(rd.time, 'sleep'):
+            rd.install_update()
+        return launch, quit_app
+
+    def tearDown(self):
+        rd.UPDATE_STATE.update(status='idle', percent=0, error=None)
+
+    def test_verified_installer_is_run_and_app_quits(self):
+        launch, quit_app = self.run_update(self.release())
+        launch.assert_called_once()
+        installer = launch.call_args.args[0]
+        self.assertEqual(installer.read_bytes(), self.PAYLOAD)
+        quit_app.assert_called_once()
+        shutil.rmtree(installer.parent)
+
+    def test_damaged_download_is_never_run(self):
+        launch, quit_app = self.run_update(self.release(digest='sha256:' + '0' * 64))
+        launch.assert_not_called()
+        quit_app.assert_not_called()
+        self.assertEqual(rd.UPDATE_STATE['status'], 'error')
+
+    def test_installer_from_elsewhere_is_ignored(self):
+        launch, _ = self.run_update(self.release(url='https://evil.example/RubyDown-Setup.exe'))
+        launch.assert_not_called()
+        self.assertEqual(rd.UPDATE_STATE['status'], 'error')
+
+    def test_same_or_older_version_is_not_installed(self):
+        for tag in ('v' + rd.APP_VERSION, 'v0.9.0'):
+            launch, _ = self.run_update(self.release(tag=tag))
+            launch.assert_not_called()
+
+    def test_source_checkout_does_not_self_update(self):
+        self.assertEqual(rd.app.test_client().post('/api/update/install').status_code, 400)
+
+    def test_no_update_while_a_download_is_running(self):
+        with mock.patch.object(rd.sys, 'frozen', True, create=True), \
+             mock.patch.dict(rd.JOBS, {'x': {'status': 'downloading'}}):
+            self.assertEqual(rd.app.test_client().post('/api/update/install').status_code, 409)
 
 
 class SlowHandler(http.server.SimpleHTTPRequestHandler):

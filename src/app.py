@@ -15,13 +15,15 @@ import threading
 import time
 import re
 import uuid
+import hashlib
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -630,17 +632,7 @@ def show_window_endpoint():
 def exit_app_endpoint():
     def do_exit():
         time.sleep(0.2)
-        try:
-            from tray import tray_manager
-            tray_manager.stop()
-        except Exception:
-            pass
-        try:
-            from hotkey import hotkey_manager
-            hotkey_manager.stop()
-        except Exception:
-            pass
-        os._exit(0)
+        quit_app()
     threading.Thread(target=do_exit, daemon=True).start()
     return jsonify({'success': True})
 
@@ -668,6 +660,109 @@ def select_folder():
         return jsonify({'success': False, 'cancelled': True})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+UPDATE_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+UPDATE_DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
+INSTALLER_NAME = "RubyDown-Setup.exe"
+INSTALLER_ARGS = ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1']
+
+UPDATE_STATE = {'status': 'idle', 'percent': 0, 'error': None}
+UPDATE_LOCK = threading.Lock()
+
+def fetch_latest_release():
+    r = requests.get(UPDATE_API_URL, timeout=10, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
+    r.raise_for_status()
+    return r.json()
+
+def release_version(release):
+    return str(release.get('tag_name', '')).lstrip('vV').strip('.')
+
+def find_installer_asset(release):
+    """The installer of a release, only if it comes from our repository and has a checksum."""
+    for asset in release.get('assets', []):
+        if (asset.get('name') == INSTALLER_NAME
+                and str(asset.get('browser_download_url', '')).startswith(UPDATE_DOWNLOAD_PREFIX)
+                and str(asset.get('digest', '')).startswith('sha256:')):
+            return asset
+    return None
+
+def launch_installer(path):
+    # The installer starts RubyDown again, which must not inherit this process's PyInstaller state
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')
+    subprocess.Popen([str(path), *INSTALLER_ARGS], env=env, close_fds=True)
+
+def quit_app():
+    try:
+        from tray import tray_manager
+        tray_manager.stop()
+    except Exception:
+        pass
+    try:
+        from hotkey import hotkey_manager
+        hotkey_manager.stop()
+    except Exception:
+        pass
+    os._exit(0)
+
+def install_update():
+    """Downloads the newest installer, verifies it, runs it and closes the app."""
+    folder = None
+    try:
+        release = fetch_latest_release()
+        asset = find_installer_asset(release)
+        if parse_version(release_version(release)) <= parse_version(APP_VERSION) or not asset:
+            raise RuntimeError('לא נמצא קובץ התקנה לגרסה חדשה')
+
+        folder = Path(tempfile.mkdtemp(prefix='RubyDown-update-'))
+        installer = folder / INSTALLER_NAME
+        checksum = hashlib.sha256()
+        with requests.get(asset['browser_download_url'], stream=True, timeout=(15, 60)) as r:
+            r.raise_for_status()
+            total = int(asset.get('size') or r.headers.get('content-length') or 0)
+            done = 0
+            with open(installer, 'wb') as f:
+                for chunk in r.iter_content(chunk_size=131072):
+                    f.write(chunk)
+                    checksum.update(chunk)
+                    done += len(chunk)
+                    if total:
+                        with UPDATE_LOCK:
+                            UPDATE_STATE['percent'] = min(99, done * 100 // total)
+
+        if checksum.hexdigest() != asset['digest'].split(':', 1)[1].lower():
+            raise RuntimeError('הקובץ שהורד פגום ולא יותקן')
+
+        with UPDATE_LOCK:
+            UPDATE_STATE.update(status='installing', percent=100)
+        launch_installer(installer)
+        time.sleep(1.5)  # let the screen show the "installing" message
+        quit_app()
+    except Exception as e:
+        print(f"Update failed: {e}")
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+        with UPDATE_LOCK:
+            UPDATE_STATE.update(status='error', error=str(e))
+
+@app.route('/api/update/install', methods=['POST'])
+def start_update():
+    if not getattr(sys, 'frozen', False):
+        return jsonify({'success': False, 'error': 'עדכון אוטומטי זמין רק בגרסה המותקנת'}), 400
+    with JOBS_LOCK:
+        busy = any(j['status'] in ('starting', 'downloading', 'processing') for j in JOBS.values())
+    if busy:
+        return jsonify({'success': False, 'error': 'יש הורדה פעילה. אפשר לעדכן כשהיא תסתיים.'}), 409
+    with UPDATE_LOCK:
+        if UPDATE_STATE['status'] in ('downloading', 'installing'):
+            return jsonify({'success': True})
+        UPDATE_STATE.update(status='downloading', percent=0, error=None)
+    threading.Thread(target=install_update, daemon=True).start()
+    return jsonify({'success': True})
+
+@app.route('/api/update/status', methods=['GET'])
+def update_status():
+    with UPDATE_LOCK:
+        return jsonify(dict(UPDATE_STATE))
 
 @app.route('/api/update-all', methods=['POST'])
 def update_all():
@@ -709,22 +804,16 @@ def update_all():
 
     # 2. Check GitHub Release for RubyDown
     try:
-        repo_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-        r = requests.get(repo_url, timeout=5, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
-        if r.status_code == 200:
-            rel = r.json()
-            tag = rel.get('tag_name', '').lstrip('vV').strip('.')
-            if parse_version(tag) > parse_version(APP_VERSION):
-                results['rubydown_status'] = 'has_update'
-                results['rubydown_latest'] = tag
-                results['rubydown_url'] = rel.get('html_url', f'https://github.com/{GITHUB_REPO}/releases')
-                results['all_up_to_date'] = False
-            else:
-                results['rubydown_status'] = 'up_to_date'
-        else:
-            results['rubydown_status'] = 'up_to_date'
+        release = fetch_latest_release()
+        tag = release_version(release)
+        if parse_version(tag) > parse_version(APP_VERSION):
+            results['rubydown_status'] = 'has_update'
+            results['rubydown_latest'] = tag
+            results['rubydown_url'] = release.get('html_url', f'https://github.com/{GITHUB_REPO}/releases')
+            results['can_auto_install'] = bool(getattr(sys, 'frozen', False) and find_installer_asset(release))
+            results['all_up_to_date'] = False
     except Exception:
-        results['rubydown_status'] = 'up_to_date'
+        pass  # offline: keep "up_to_date"
 
     # 3. Check FFmpeg status
     eng = get_engine_status()

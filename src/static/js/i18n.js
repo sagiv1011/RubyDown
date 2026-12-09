@@ -83,6 +83,10 @@ const I18N_DICTIONARY = {
         subfolder_images: "תמונות",
         all_components_updated: "✨ כל הרכיבים מעודכנים בגרסה האחרונה!",
         download_update: "הורד עדכון",
+        install_update: "עדכן עכשיו",
+        update_downloading: "מוריד עדכון...",
+        update_installing: "מתקין... התוכנה תיסגר ותיפתח מחדש בעוד רגע.",
+        update_failed: "העדכון נכשל.",
         update_available: "גרסה חדשה זמינה",
         native_player_btn: "נגן ישיר (HTML5)",
         yt_player_btn: "חזרה לנגן יוטיוב"
@@ -168,6 +172,10 @@ const I18N_DICTIONARY = {
         subfolder_images: "Images",
         all_components_updated: "✨ All components are up to date!",
         download_update: "Download Update",
+        install_update: "Update Now",
+        update_downloading: "Downloading update...",
+        update_installing: "Installing... RubyDown will close and reopen in a moment.",
+        update_failed: "Update failed.",
         update_available: "New version available",
         native_player_btn: "Direct Player (HTML5)",
         yt_player_btn: "Back to YouTube Player"
@@ -253,6 +261,10 @@ const I18N_DICTIONARY = {
         subfolder_images: "Изображения",
         all_components_updated: "✨ Все компоненты обновлены до последней версии!",
         download_update: "Скачать обновление",
+        install_update: "Обновить сейчас",
+        update_downloading: "Загрузка обновления...",
+        update_installing: "Установка... RubyDown закроется и откроется снова.",
+        update_failed: "Не удалось обновить.",
         update_available: "Доступна новая версия",
         native_player_btn: "Прямой плеер (HTML5)",
         yt_player_btn: "Вернуться к YouTube плееру"
