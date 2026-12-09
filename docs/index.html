@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self'; connect-src https://ntfy.sh https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#0b090a">
+    <title>RubyDown</title>
+    <link rel="icon" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="phone.css">
+</head>
+<body>
+    <main>
+        <header>
+            <div class="brand"><img src="icon.png" alt=""><h1>RubyDown</h1></div>
+            <p id="connection" class="connection" role="status"></p>
+        </header>
+
+        <section id="notPaired" class="card" hidden>
+            <h2 data-t="not_paired_title"></h2>
+            <p data-t="not_paired_text"></p>
+        </section>
+
+        <section id="offline" class="card" hidden>
+            <h2 data-t="offline_title"></h2>
+            <p data-t="offline_text"></p>
+            <button id="retryBtn" type="button" class="primary" data-t="retry"></button>
+        </section>
+
+        <form id="form" hidden novalidate>
+            <label for="url" data-t="url_label"></label>
+            <div class="url-row">
+                <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" dir="ltr" placeholder="https://">
+                <button id="pasteBtn" type="button" data-t="paste"></button>
+            </div>
+            <div class="types" role="group">
+                <button type="button" data-type="video" aria-pressed="true" data-t="video"></button>
+                <button type="button" data-type="audio" aria-pressed="false" data-t="audio"></button>
+            </div>
+            <label for="quality" data-t="quality"></label>
+            <select id="quality"></select>
+            <p id="formError" class="error" role="alert" hidden></p>
+            <button id="downloadBtn" type="submit" class="primary" data-t="download"></button>
+        </form>
+
+        <section id="job" class="card" hidden aria-live="polite">
+            <p id="jobName" class="file-name" dir="auto"></p>
+            <progress id="jobBar" max="100" value="0"></progress>
+            <p id="jobText"></p>
+            <button id="cancelBtn" type="button" data-t="cancel"></button>
+            <a id="saveBtn" class="primary" hidden data-t="save"></a>
+            <div id="savedNote" class="note" hidden>
+                <h2 id="savedTitle"></h2>
+                <ol id="savedSteps"></ol>
+            </div>
+            <button id="againBtn" type="button" hidden data-t="again"></button>
+        </section>
+
+        <details id="homeHelp" class="card" hidden>
+            <summary data-t="home_title"></summary>
+            <ol id="homeSteps"></ol>
+        </details>
+    </main>
+    <script src="phone.js"></script>
+</body>
+</html>

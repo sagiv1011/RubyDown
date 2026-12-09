@@ -1,0 +1,82 @@
+:root {
+    --bg: #0b090a;
+    --surface: #141113;
+    --raised: #1e181b;
+    --line: #3a3035;
+    --text: #fdf2f4;
+    --muted: #b8acb0;
+    --ruby: #e11d48;
+    --rose: #fb7185;
+    --green: #34d399;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+[hidden] { display: none !important; }
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+
+main { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 36px; height: 36px; }
+h1 { font-size: 22px; color: var(--rose); }
+h2 { font-size: 17px; margin-bottom: 6px; }
+
+.connection { font-size: 14px; color: var(--muted); }
+.connection.ok { color: var(--green); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.card > * + * { margin-top: 12px; }
+
+form { display: flex; flex-direction: column; gap: 10px; }
+label { font-size: 14px; color: var(--muted); }
+
+input, select, button, .primary {
+    font: inherit;
+    font-size: 16px; /* smaller text makes an iPhone zoom into the field */
+    color: var(--text);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    min-height: 48px;
+    padding: 10px 14px;
+}
+
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+
+.url-row { display: flex; gap: 8px; }
+.url-row input { flex: 1; min-width: 0; }
+
+.types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.types button[aria-pressed="true"] { background: #9f1239; border-color: var(--rose); font-weight: 600; }
+
+.primary {
+    display: block;
+    width: 100%;
+    background: #be123c;
+    border-color: var(--ruby);
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+}
+button:disabled { opacity: 0.6; }
+
+.error { color: var(--rose); font-size: 14px; }
+.file-name { font-weight: 600; overflow-wrap: anywhere; }
+
+progress { width: 100%; height: 10px; accent-color: var(--green); }
+
+.note { background: var(--raised); border-radius: 10px; padding: 12px; font-size: 15px; }
+
+ol { padding-inline-start: 22px; }
+li + li { margin-top: 6px; }
+
+summary { cursor: pointer; font-weight: 600; }
