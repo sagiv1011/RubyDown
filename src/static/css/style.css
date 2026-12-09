@@ -1384,3 +1384,10 @@ html[dir="ltr"] .settings-hint i {
     border-radius: var(--radius-md);
     gap: 12px;
 }
+
+/* What's New window */
+.whats-new-list {
+    margin: 0;
+    padding-inline-start: 20px;
+    line-height: 1.9;
+}

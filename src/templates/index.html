@@ -430,7 +430,7 @@
                     <label class="group-label" data-i18n="updates_label">עדכונים ותחזוקה:</label>
                     <div class="update-card">
                         <div class="update-info">
-                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.0.3') }}</strong>
+                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.0.4') }}</strong>
                             <p data-i18n="updates_desc">בלחיצה על עדכון, המערכת תעדכן את מנועי ההורדה ותבדוק גרסאות חדשות ב-GitHub.</p>
                         </div>
                         <button id="updateAllBtn" class="btn btn-primary btn-sm">
@@ -447,6 +447,23 @@
                         <i class="fa-solid fa-power-off"></i> <span data-i18n="exit_app_btn">סגור את RubyDown לחלוטין (יציאה מלאה)</span>
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- What's New (shown once after an update) -->
+    <div id="whatsNewModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
+            <div class="modal-header">
+                <h3 id="whatsNewTitle"><i class="fa-solid fa-gift"></i> <span data-i18n="whats_new_title">מה חדש בגרסה</span> {{ app_version }}</h3>
+            </div>
+            <div class="modal-body">
+                <p data-i18n="whats_new_updated">RubyDown עודכנה בהצלחה!</p>
+                <ul class="whats-new-list">
+                    <li data-i18n="whats_new_window">חלון "מה חדש" שמופיע אחרי כל עדכון</li>
+                    <li data-i18n="whats_new_update">עדכון בלחיצה אחת: התוכנה מורידה, מתקינה ונפתחת לבד</li>
+                </ul>
+                <button id="closeWhatsNewBtn" type="button" class="btn btn-primary" data-i18n="whats_new_ok">הבנתי</button>
             </div>
         </div>
     </div>

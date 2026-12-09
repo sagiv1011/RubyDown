@@ -97,6 +97,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // Custom Target Dir Button
     const changeTargetDirBtn = document.getElementById('changeTargetDirBtn');
 
+    document.getElementById('closeWhatsNewBtn').addEventListener('click', async () => {
+        document.getElementById('whatsNewModal').style.display = 'none';
+        try {
+            await fetch('/api/whats-new/seen', { method: 'POST' });
+        } catch (e) {
+            console.error('Error saving whats-new state:', e);
+        }
+    });
+
     // Load initial app config & history
     loadAppConfig();
     loadHistory();
@@ -345,6 +354,9 @@ async function loadAppConfig() {
         const data = await res.json();
         if (data.success && data.config) {
             appConfig = data.config;
+            if (data.show_whats_new) {
+                document.getElementById('whatsNewModal').style.display = 'flex';
+            }
             const defaultDir = appConfig.default_download_dir;
             document.getElementById('defaultFolderInput').value = defaultDir;
 

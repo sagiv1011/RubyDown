@@ -233,6 +233,26 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(rd.app.test_client().post('/api/update/install').status_code, 409)
 
 
+class WhatsNewTests(unittest.TestCase):
+    def setUp(self):
+        self.client = rd.app.test_client()
+
+    def shown(self):
+        return self.client.get('/api/config').get_json()['show_whats_new']
+
+    def test_shown_once_after_an_update(self):
+        config = rd.load_config()
+        config.pop('last_seen_version', None)  # settings written by an older version
+        rd.save_config(config)
+        self.assertTrue(self.shown())
+        self.assertEqual(self.client.post('/api/whats-new/seen').status_code, 200)
+        self.assertFalse(self.shown())
+
+    def test_not_shown_on_a_fresh_install(self):
+        rd.CONFIG_FILE.unlink(missing_ok=True)
+        self.assertFalse(self.shown())
+
+
 class SlowHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass

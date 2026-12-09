@@ -23,7 +23,7 @@ from flask import Flask, render_template, request, jsonify, send_from_directory,
 import requests
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -173,7 +173,8 @@ def load_config():
         "language": initial_lang,
         "hotkey_enabled": True,
         "hotkey": "Ctrl+Alt+R",
-        "autostart_enabled": True
+        "autostart_enabled": True,
+        "last_seen_version": APP_VERSION
     }
     
     if not CONFIG_FILE.exists():
@@ -616,8 +617,16 @@ def handle_config():
         return jsonify({
             'success': True,
             'config': CURRENT_CONFIG,
-            'engines': engines
+            'engines': engines,
+            # true on the first start after an update
+            'show_whats_new': CURRENT_CONFIG.get('last_seen_version') != APP_VERSION
         })
+
+@app.route('/api/whats-new/seen', methods=['POST'])
+def whats_new_seen():
+    CURRENT_CONFIG['last_seen_version'] = APP_VERSION
+    save_config(CURRENT_CONFIG)
+    return jsonify({'success': True})
 
 @app.route('/api/show-window', methods=['POST'])
 def show_window_endpoint():
