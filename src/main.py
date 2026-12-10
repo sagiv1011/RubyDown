@@ -108,6 +108,10 @@ def main():
             from app import CURRENT_CONFIG
             if CURRENT_CONFIG.get('hotkey_enabled', True):
                 window.hide()
+                # Hidden settings must not keep accepting new phones. In a thread: calling the
+                # page from inside this event would hang the window
+                threading.Thread(target=window.evaluate_js, daemon=True, args=(
+                    "document.getElementById('settingsModal').style.display = 'none'",)).start()
                 return False  # Prevents destroying window and keeps background listener alive
             return True  # Allows full exit if hotkey is disabled
             

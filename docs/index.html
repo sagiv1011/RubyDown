@@ -28,6 +28,13 @@
             <p data-t="not_paired_text"></p>
         </section>
 
+        <section id="approval" class="card" hidden aria-live="polite">
+            <h2 data-t="approval_title"></h2>
+            <p id="approvalText"></p>
+            <p id="approvalCode" class="code" dir="ltr" hidden></p>
+            <button id="askAgainBtn" type="button" class="primary" hidden data-t="retry"></button>
+        </section>
+
         <section id="offline" class="card" hidden>
             <h2 data-t="offline_title"></h2>
             <p data-t="offline_text"></p>
@@ -101,6 +108,8 @@
             <summary data-t="home_title"></summary>
             <ol id="homeSteps"></ol>
         </details>
+
+        <p class="privacy" data-t="privacy"></p>
     </main>
     <script src="phone.js"></script>
 </body>

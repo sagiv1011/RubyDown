@@ -359,6 +359,47 @@
                     </div>
                 </div>
 
+                <!-- Phone access: QR code, approval and connected phones -->
+                <details id="phoneSection" class="settings-group phone-section">
+                    <summary>
+                        <i class="fa-solid fa-mobile-screen-button"></i> <span data-i18n="phone_title">חיבור לטלפון</span>
+                    </summary>
+                    <div class="phone-content">
+                        <p data-i18n="phone_intro">הורד קבצים ישירות לטלפון, מכל מקום. המחשב הזה עושה את העבודה.</p>
+                        <p class="phone-privacy">🔒 <span data-i18n="phone_privacy">החיבור הוא למחשב שלך בלבד. RubyDown לא אוספת ולא שומרת מידע עליך או על ההורדות שלך.</span></p>
+                        <label class="phone-toggle">
+                            <input type="checkbox" id="phoneEnabled">
+                            <span data-i18n="phone_toggle">הפעל חיבור לטלפון</span>
+                        </label>
+                        <div id="phoneActive" style="display: none;">
+                            <div id="phonePending" aria-live="assertive"></div>
+                            <p id="phoneState" class="phone-state" role="status"></p>
+                            <div id="phoneQr" class="phone-qr" role="img" aria-label="QR"></div>
+                            <div class="phone-devices">
+                                <h4 data-i18n="phone_devices_title">טלפונים מחוברים</h4>
+                                <ul id="phoneDevices"></ul>
+                                <p id="phoneNoDevices" class="settings-hint" data-i18n="phone_no_devices">עדיין אין טלפון מחובר.</p>
+                            </div>
+                            <button id="phoneNewCodeBtn" class="btn btn-sm btn-outline" type="button">
+                                <i class="fa-solid fa-rotate"></i> <span data-i18n="phone_new_code">קוד חדש (ינתק את כל הטלפונים)</span>
+                            </button>
+                        </div>
+                        <div class="phone-help">
+                            <h4 data-i18n="phone_how_title">איך מתחברים (פעם אחת בלבד)</h4>
+                            <ol>
+                                <li data-i18n="phone_step_scan">פתח את מצלמת הטלפון וסרוק את הקוד.</li>
+                                <li data-i18n="phone_step_approve">בטלפון יופיע מספר. ודא שאותו מספר מופיע כאן ולחץ "אשר".</li>
+                                <li data-i18n="phone_step_ios">באייפון (Safari): לחץ על כפתור השיתוף ובחר "הוסף למסך הבית". האפליקציה תבקש אישור פעם נוספת.</li>
+                                <li data-i18n="phone_step_android">באנדרואיד (Chrome): לחץ על "התקן כאפליקציה", או על שלוש הנקודות ואז "התקנת אפליקציה".</li>
+                                <li data-i18n="phone_step_use">מעכשיו לוחצים על האייקון של RubyDown, מדביקים קישור ומורידים.</li>
+                            </ol>
+                            <h4 data-i18n="phone_save_title">שמירת סרטון באייפון</h4>
+                            <p data-i18n="phone_save_ios">הקובץ נשמר באפליקציית "קבצים". כדי שיופיע בגלריה: פתח אותו, לחץ על כפתור השיתוף ובחר "שמור וידאו".</p>
+                            <p class="settings-hint" data-i18n="phone_requirements">כדי שזה יעבוד, המחשב צריך להיות דלוק (לא במצב שינה) ו-RubyDown צריך לפעול. טלפון חדש יכול לבקש חיבור רק כשהחלון הזה פתוח.</p>
+                        </div>
+                    </div>
+                </details>
+
                 <!-- Global Hotkey Setting -->
                 <div class="settings-group">
                     <label class="group-label"><i class="fa-solid fa-keyboard"></i> <span data-i18n="hotkey_group_label">קיצור דרך גלובלי (פתיחה מכל מקום והדבקה מהירה):</span></label>
@@ -430,7 +471,7 @@
                     <label class="group-label" data-i18n="updates_label">עדכונים ותחזוקה:</label>
                     <div class="update-card">
                         <div class="update-info">
-                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.0.4') }}</strong>
+                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.2.0') }}</strong>
                             <p data-i18n="updates_desc">בלחיצה על עדכון, המערכת תעדכן את מנועי ההורדה ותבדוק גרסאות חדשות ב-GitHub.</p>
                         </div>
                         <button id="updateAllBtn" class="btn btn-primary btn-sm">
@@ -460,8 +501,9 @@
             <div class="modal-body">
                 <p data-i18n="whats_new_updated">RubyDown עודכנה בהצלחה!</p>
                 <ul class="whats-new-list">
-                    <li data-i18n="whats_new_window">חלון "מה חדש" שמופיע אחרי כל עדכון</li>
-                    <li data-i18n="whats_new_update">עדכון בלחיצה אחת: התוכנה מורידה, מתקינה ונפתחת לבד</li>
+                    <li data-i18n="whats_new_phone">חיבור לטלפון: הורדה ישירות לאנדרואיד או לאייפון, מכל מקום</li>
+                    <li data-i18n="whats_new_phone_features">בטלפון: איכות מקסימלית אוטומטית, הורדת תמונות וחיתוך קטעים</li>
+                    <li data-i18n="whats_new_phone_how">פותחים הגדרות ← "חיבור לטלפון", סורקים את הקוד ומאשרים את הטלפון</li>
                 </ul>
                 <button id="closeWhatsNewBtn" type="button" class="btn btn-primary" data-i18n="whats_new_ok">הבנתי</button>
             </div>
@@ -478,5 +520,6 @@
     <script src="https://www.youtube.com/iframe_api"></script>
     <script src="/static/js/i18n.js"></script>
     <script src="/static/js/app.js"></script>
+    <script src="/static/js/phone-modal.js"></script>
 </body>
 </html>

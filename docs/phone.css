@@ -34,6 +34,8 @@ h2 { font-size: 17px; margin-bottom: 6px; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .card > * + * { margin-top: 12px; }
+.code { font-size: 44px; font-weight: 700; letter-spacing: 10px; text-align: center; color: var(--rose); }
+.privacy { color: var(--muted); font-size: 13px; text-align: center; }
 
 form { display: flex; flex-direction: column; gap: 10px; }
 label { font-size: 14px; color: var(--muted); }

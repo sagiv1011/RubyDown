@@ -21,9 +21,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
+import phone
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.2.0"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -1065,25 +1066,7 @@ def inspect_url():
         if is_youtube and video_id and (not thumbnail or 'hqdefault' in thumbnail):
             thumbnail = f"https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg"
             
-        raw_formats = info.get('formats', [])
-        heights = set()
-        has_video_stream = False
-        for f in raw_formats:
-            h = f.get('height')
-            w = f.get('width')
-            vcodec = f.get('vcodec', 'none')
-            if vcodec != 'none':
-                has_video_stream = True
-            eff = None
-            if h and isinstance(h, int) and h >= 144:
-                eff = h
-            if w and isinstance(w, int) and w >= 144:
-                if h and h > w:
-                    eff = w
-            if eff:
-                heights.add(eff)
-                
-        sorted_heights = sorted(list(heights), reverse=True)
+        sorted_heights, has_video_stream = video_heights(info)
         video_resolutions = []
         for h in sorted_heights:
             if h >= 2160:
@@ -1130,6 +1113,59 @@ def inspect_url():
     except Exception as e:
         return jsonify({'success': False, 'error': f'שגיאה לא צפויה: {str(e)}'}), 500
 
+def video_heights(info):
+    """(available qualities from best to worst, whether there is any video at all)."""
+    heights = set()
+    has_video_stream = False
+    for f in info.get('formats') or []:
+        h = f.get('height')
+        w = f.get('width')
+        if f.get('vcodec', 'none') != 'none':
+            has_video_stream = True
+        eff = None
+        if h and isinstance(h, int) and h >= 144:
+            eff = h
+        # a vertical video is named by its width: 1080x1920 is "1080p"
+        if w and isinstance(w, int) and w >= 144:
+            if h and h > w:
+                eff = w
+        if eff:
+            heights.add(eff)
+    return sorted(heights, reverse=True), has_video_stream
+
+def inspect_for_phone(url):
+    """What the phone needs to know about a link. Raises ValueError with a readable message."""
+    lang = CURRENT_CONFIG.get('language', 'he')
+    base = [get_tool_path('yt-dlp'), '--dump-single-json', '--no-warnings', '--no-playlist', *PHONE_SITE_ARGS]
+
+    def run(extra=()):
+        return subprocess.run([*base, *extra, '--', url], capture_output=True, text=True, encoding='utf-8',
+                              errors='replace', timeout=45, creationflags=NO_WINDOW_FLAG)
+    try:
+        proc = run()
+        if proc.returncode != 0 and any(k in proc.stderr.lower() for k in ('not a bot', 'confirm you', 'sign in')):
+            proc = run(['--extractor-args', 'youtube:player_client=tv,mweb,web'])
+        if proc.returncode != 0:
+            raise ValueError(format_friendly_error(proc.stderr.strip(), lang))
+        info = json.loads(proc.stdout)
+    except subprocess.TimeoutExpired:
+        raise ValueError(format_friendly_error('timeout', lang))
+    except OSError:
+        raise ValueError(format_friendly_error('', lang))
+    if info.get('entries'):
+        info = info['entries'][0] or {}
+
+    heights, has_video = video_heights(info)
+    is_youtube = 'youtube' in str(info.get('extractor', '')).lower()
+    return {
+        'title': str(info.get('title') or ''),
+        'duration': info.get('duration') or 0,
+        'thumbnail': normalize_url(info.get('thumbnail')),
+        'youtube_id': info.get('id') if is_youtube else None,
+        'heights': heights,
+        'has_video': bool(has_video or info.get('duration')),
+    }
+
 def get_unique_base_name(dest_folder: Path, base_name: str) -> str:
     clean_base = re.sub(r'[\\/*?:"<>|]', '', base_name).strip().rstrip('. ')
     if len(clean_base) > 180:
@@ -1155,6 +1191,24 @@ def get_unique_base_name(dest_folder: Path, base_name: str) -> str:
     while f"{clean_base} ({counter})".lower() in existing_stems:
         counter += 1
     return f"{clean_base} ({counter})"
+
+# Requests from a phone come from outside, so they are limited:
+PHONE_SITE_ARGS = [
+    # Known sites only. The generic extractor fetches any address it is redirected to,
+    # including pages inside the home network, and would hand them to the phone
+    '--use-extractors', 'default,-generic',
+    # One video of a playlist
+    '--playlist-items', '1',
+]
+PHONE_YTDLP_ARGS = [
+    # The chosen resolution first; at the same resolution H.264 + AAC, which every phone
+    # can play and an iPhone can add to its gallery
+    '-S', 'res,vcodec:h264,acodec:aac',
+    *PHONE_SITE_ARGS,
+    # No endless live streams, no huge files
+    '--match-filters', '!is_live',
+    '--max-filesize', '4G',
+]
 
 def run_download_job(job_id, params):
     """Background worker. Any unexpected failure is reported on the job instead of leaving it stuck."""
@@ -1197,6 +1251,8 @@ def _download_media(job_id, params):
                 break
 
     with JOBS_LOCK:
+        if JOBS[job_id]['status'] == 'cancelled':
+            return
         JOBS[job_id]['status'] = 'downloading'
         JOBS[job_id]['message'] = 'מתחיל בהורדה...'
 
@@ -1220,7 +1276,9 @@ def _download_media(job_id, params):
                 JOBS[job_id]['message'] = 'מוריד תמונה באיכות מקסימלית...'
                 JOBS[job_id]['progress'] = 30
                 
-            if is_direct_image_url(url):
+            from_phone = params.get('phone_compatible')
+            # A direct address could redirect into the home network, so not for the phone
+            if is_direct_image_url(url) and not from_phone:
                 resp = requests.get(url, stream=True, timeout=20)
                 if resp.status_code == 200:
                     orig_filename = url.split('/')[-1].split('?')[0] or f"image_{int(time.time())}.jpg"
@@ -1249,6 +1307,7 @@ def _download_media(job_id, params):
                 '--convert-thumbnails', 'png',
                 '-o', output_template,
                 '--no-playlist',
+                *(PHONE_SITE_ARGS if from_phone else []),
                 '--', url
             ])
 
@@ -1265,12 +1324,13 @@ def _download_media(job_id, params):
                     JOBS[job_id]['filename'] = created_file
                     JOBS[job_id]['dest_folder'] = str(dest_folder)
             else:
-                insp_cmd = [yt_tool, '--dump-single-json', '--no-playlist', '--', url]
+                insp_cmd = [yt_tool, '--dump-single-json', '--no-playlist',
+                            *(PHONE_SITE_ARGS if from_phone else []), '--', url]
                 insp_res = subprocess.run(insp_cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW_FLAG, timeout=60)
                 if insp_res.returncode == 0:
                     info = json.loads(insp_res.stdout)
                     t_url = normalize_url(info.get('thumbnail'))
-                    if t_url:
+                    if t_url and (not from_phone or phone.is_public_url(t_url)):
                         r = requests.get(t_url, timeout=15)
                         r.raise_for_status()
                         safe_title = get_unique_base_name(dest_folder, safe_custom_filename or info.get('title', 'image')[:100])
@@ -1297,6 +1357,8 @@ def _download_media(job_id, params):
     end_sec = parse_time_to_seconds(end_time_str) if trim_enabled else None
     
     cmd = [yt_tool, '--newline', '--no-playlist']
+    if params.get('phone_compatible'):
+        cmd.extend(PHONE_YTDLP_ARGS)
     
     if os.path.isabs(ffmpeg_tool):
         cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
@@ -1347,6 +1409,9 @@ def _download_media(job_id, params):
         
         with JOBS_LOCK:
             JOBS[job_id]['proc'] = proc
+            cancelled_already = JOBS[job_id]['status'] == 'cancelled'
+        if cancelled_already:
+            kill_process_tree(proc)
             
         last_filename = ""
         last_error_line = ""
@@ -1426,6 +1491,40 @@ def _download_media(job_id, params):
             JOBS[job_id]['error'] = friendly
             JOBS[job_id]['message'] = friendly
 
+def create_job(params):
+    """Registers a download and starts it in the background."""
+    job_id = str(uuid.uuid4())
+    with JOBS_LOCK:
+        JOBS[job_id] = {
+            'status': 'starting',
+            'progress': 0.0,
+            'speed': '',
+            'eta': '',
+            'message': 'מאתחל הורדה...',
+            'filename': '',
+            'dest_folder': '',
+            'error': None
+        }
+    threading.Thread(target=run_download_job, args=(job_id, params), daemon=True).start()
+    return job_id
+
+def get_job(job_id):
+    """A copy of the job without its process handle, or None."""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        return {k: v for k, v in job.items() if k != 'proc'} if job else None
+
+def cancel_job(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return False
+        proc = job.get('proc')
+        job['status'] = 'cancelled'
+        job['message'] = 'ההורדה בוטלה על ידי המשתמש'
+    kill_process_tree(proc)
+    return True
+
 @app.route('/api/download', methods=['POST'])
 def start_download():
     params = request.get_json(silent=True) or {}
@@ -1446,49 +1545,20 @@ def start_download():
         if end_sec is not None and end_sec <= (start_sec or 0):
             return jsonify({'success': False, 'error': 'זמן הסיום חייב להיות אחרי זמן ההתחלה.'}), 400
 
-    job_id = str(uuid.uuid4())
-    with JOBS_LOCK:
-        JOBS[job_id] = {
-            'status': 'starting',
-            'progress': 0.0,
-            'speed': '',
-            'eta': '',
-            'message': 'מאתחל הורדה...',
-            'filename': '',
-            'dest_folder': '',
-            'error': None
-        }
-        
-    t = threading.Thread(target=run_download_job, args=(job_id, params), daemon=True)
-    t.start()
-    
-    return jsonify({'success': True, 'job_id': job_id})
+    return jsonify({'success': True, 'job_id': create_job(params)})
 
 @app.route('/api/progress/<job_id>', methods=['GET'])
 def get_progress(job_id):
-    with JOBS_LOCK:
-        job = JOBS.get(job_id)
-        if not job:
-            return jsonify({'success': False, 'error': 'Job not found'}), 404
-        clean_job = {k: v for k, v in job.items() if k != 'proc'}
-        return jsonify({'success': True, 'job': clean_job})
+    job = get_job(job_id)
+    if not job:
+        return jsonify({'success': False, 'error': 'Job not found'}), 404
+    return jsonify({'success': True, 'job': job})
 
 @app.route('/api/cancel-download', methods=['POST'])
 def cancel_download():
     data = request.get_json(silent=True) or {}
-    job_id = data.get('job_id')
-    
-    with JOBS_LOCK:
-        job = JOBS.get(job_id)
-        if not job:
-            return jsonify({'success': False, 'error': 'Job not found'}), 404
-        
-        proc = job.get('proc')
-        job['status'] = 'cancelled'
-        job['message'] = 'ההורדה בוטלה על ידי המשתמש'
-        
-    kill_process_tree(proc)
-                
+    if not cancel_job(data.get('job_id')):
+        return jsonify({'success': False, 'error': 'Job not found'}), 404
     return jsonify({'success': True})
 
 @app.route('/api/open-folder', methods=['POST'])
@@ -1567,6 +1637,36 @@ def stream_preview():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
+phone_service = phone.PhoneService(APPDATA_DIR, LOCALAPPDATA_DIR, create_job, get_job,
+                                   cancel_job, APP_VERSION, inspect_for_phone)
+
+@app.route('/api/phone/status', methods=['GET'])
+def phone_status():
+    # Asked only while the phone settings are on screen, which is when new phones may connect
+    phone_service.open_pairing()
+    return jsonify({'success': True, **phone_service.status()})
+
+@app.route('/api/phone/devices/<action>', methods=['POST'])
+def phone_devices(action):
+    data = request.get_json(silent=True) or {}
+    actions = {'approve': phone_service.approve, 'deny': phone_service.deny,
+               'remove': phone_service.remove_device}
+    if action not in actions:
+        abort(404)
+    actions[action](str(data.get('id') or ''))
+    return jsonify({'success': True, **phone_service.status()})
+
+@app.route('/api/phone/enable', methods=['POST'])
+def phone_enable():
+    data = request.get_json(silent=True) or {}
+    phone_service.set_enabled(bool(data.get('enabled')))
+    return jsonify({'success': True, **phone_service.status()})
+
+@app.route('/api/phone/new-code', methods=['POST'])
+def phone_new_code():
+    phone_service.new_code()
+    return jsonify({'success': True, **phone_service.status()})
+
 def init_app():
     global CURRENT_CONFIG
     CURRENT_CONFIG = load_config()
@@ -1575,6 +1675,9 @@ def init_app():
     ensure_default_subfolders(base_dir, user_lang)
     if CURRENT_CONFIG.get('hotkey_enabled', True) and CURRENT_CONFIG.get('autostart_enabled', True):
         set_windows_autostart(True)
+
+    phone_service.remove_old_files()
+    phone_service.start_if_enabled()
 
     # Check if engines are missing; if so, trigger silent auto-download in background
     try:

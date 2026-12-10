@@ -6,7 +6,7 @@
     const TEXT = {
         he: {
             connecting: 'מתחבר למחשב…', connected: '● מחובר למחשב', offline: 'המחשב לא זמין',
-            not_paired_title: 'צריך לסרוק את הקוד', not_paired_text: 'במחשב, פתח את RubyDown, לחץ על "חיבור לטלפון" וסרוק את קוד ה-QR עם מצלמת הטלפון.',
+            not_paired_title: 'צריך לסרוק את הקוד',
             offline_title: 'לא הצלחנו להגיע למחשב', offline_text: 'ודא שהמחשב דלוק ומחובר לאינטרנט, ש-RubyDown פועל ושהחיבור לטלפון מופעל. אם יצרת במחשב קוד חדש, צריך לסרוק אותו מחדש.',
             replace_pairing: 'להתחבר למחשב אחר? אשר רק אם סרקת עכשיו קוד מהמחשב שלך.',
             retry: 'נסה שוב', url_label: 'קישור להורדה', paste: 'הדבק', video: 'וידאו', audio: 'מוזיקה', quality: 'איכות',
@@ -22,7 +22,7 @@
         },
         en: {
             connecting: 'Connecting to your computer…', connected: '● Connected to your computer', offline: 'Computer unavailable',
-            not_paired_title: 'Scan the code first', not_paired_text: 'On your computer, open RubyDown, press "Connect phone" and scan the QR code with your phone camera.',
+            not_paired_title: 'Scan the code first',
             offline_title: 'Could not reach your computer', offline_text: 'Check that the computer is on and online, RubyDown is running and phone access is turned on. If you created a new code on the computer, scan it again.',
             replace_pairing: 'Connect to a different computer? Confirm only if you just scanned a code from your own computer.',
             retry: 'Try again', url_label: 'Link to download', paste: 'Paste', video: 'Video', audio: 'Music', quality: 'Quality',
@@ -38,7 +38,7 @@
         },
         ru: {
             connecting: 'Подключение к компьютеру…', connected: '● Подключено к компьютеру', offline: 'Компьютер недоступен',
-            not_paired_title: 'Сначала отсканируйте код', not_paired_text: 'На компьютере откройте RubyDown, нажмите «Подключить телефон» и отсканируйте QR-код камерой телефона.',
+            not_paired_title: 'Сначала отсканируйте код',
             offline_title: 'Не удалось связаться с компьютером', offline_text: 'Проверьте, что компьютер включён и в сети, RubyDown запущен, а доступ с телефона включён. Если на компьютере создан новый код, отсканируйте его заново.',
             replace_pairing: 'Подключиться к другому компьютеру? Подтвердите, только если вы сейчас отсканировали код со своего компьютера.',
             retry: 'Повторить', url_label: 'Ссылка для загрузки', paste: 'Вставить', video: 'Видео', audio: 'Музыка', quality: 'Качество',
@@ -56,6 +56,34 @@
 
     const AUDIO_QUALITIES = [['mp3_320', 'MP3 320'], ['mp3_192', 'MP3 192'], ['m4a', 'M4A']];
     const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
+
+    Object.assign(TEXT.he, {
+        not_paired_text: 'במחשב, פתח את RubyDown, היכנס להגדרות (גלגל השיניים) ← "חיבור לטלפון", וסרוק את קוד ה-QR עם מצלמת הטלפון.',
+        approval_title: 'צריך לאשר את הטלפון במחשב', waiting: 'ממתין לאישור',
+        approval_pending: 'במחשב, ודא שמופיע המספר הזה ולחץ "אשר":',
+        approval_closed: 'במחשב, פתח את RubyDown ← הגדרות (גלגל השיניים) ← "חיבור לטלפון". הבקשה תישלח לבד.',
+        approval_full: 'יש במחשב יותר מדי טלפונים. בהגדרות ← "חיבור לטלפון" נתק טלפון או דחה בקשה.',
+        approval_denied: 'הבקשה נדחתה במחשב.',
+        privacy: '🔒 החיבור הוא למחשב שלך בלבד. RubyDown לא אוספת ולא שומרת מידע עליך או על ההורדות שלך.'
+    });
+    Object.assign(TEXT.en, {
+        not_paired_text: 'On your computer, open RubyDown, go to Settings (the gear) → "Connect phone", and scan the QR code with your phone camera.',
+        approval_title: 'Approve this phone on your computer', waiting: 'Waiting for approval',
+        approval_pending: 'On your computer, check that you see this number and press "Approve":',
+        approval_closed: 'On your computer, open RubyDown → Settings (the gear) → "Connect phone". The request is sent by itself.',
+        approval_full: 'Your computer has too many phones. In Settings → "Connect phone", disconnect a phone or refuse a request.',
+        approval_denied: 'The request was refused on the computer.',
+        privacy: '🔒 You connect to your own computer only. RubyDown does not collect or keep information about you or your downloads.'
+    });
+    Object.assign(TEXT.ru, {
+        not_paired_text: 'На компьютере откройте RubyDown, зайдите в Настройки (шестерёнка) → «Подключить телефон» и отсканируйте QR-код камерой телефона.',
+        approval_title: 'Подтвердите телефон на компьютере', waiting: 'Ожидание подтверждения',
+        approval_pending: 'Убедитесь, что на компьютере тот же номер, и нажмите «Разрешить»:',
+        approval_closed: 'На компьютере откройте RubyDown → Настройки (шестерёнка) → «Подключить телефон». Запрос отправится сам.',
+        approval_full: 'На компьютере слишком много телефонов. В Настройках → «Подключить телефон» отключите телефон или отклоните запрос.',
+        approval_denied: 'Запрос отклонён на компьютере.',
+        privacy: '🔒 Вы подключаетесь только к своему компьютеру. RubyDown не собирает и не хранит сведения о вас и ваших загрузках.'
+    });
 
     Object.assign(TEXT.he, {
         install: 'התקן כאפליקציה',
@@ -106,7 +134,11 @@
     const encoder = new TextEncoder();
 
     let key = null;      // raw pairing key
+    let computerKey = null;  // checks that an address was really announced by that computer
     let token = '';      // API password, derived from the key
+    let device = '';     // secret of this phone only, approved on the computer
+    let approvalTimer = null;
+    let approvalNumber = 0;  // only the latest approval check may update the screen
     let computer = '';   // current tunnel address
     let mediaType = 'video';
     let jobId = null;
@@ -140,7 +172,8 @@
         return new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, encoder.encode('rubydown:' + label)));
     }
 
-    /* Reads the computer's latest address from the relay. Only messages sealed with our key count. */
+    /* Reads the computer's latest address from the relay. Only messages signed by that computer count:
+       anyone holding the link could write there, and we send our secret to this address. */
     async function findComputer() {
         const topic = 'rd' + Array.from(await derive('topic'), b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
         const aesKey = await crypto.subtle.importKey('raw', await derive('encrypt'), 'AES-GCM', false, ['decrypt']);
@@ -154,7 +187,9 @@
                 const data = fromBase64Url(message.message);
                 const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, aesKey, data.slice(12));
                 const found = JSON.parse(new TextDecoder().decode(plain));
-                if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(found.url) && (!newest || found.ts >= newest.ts)) {
+                const signed = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, computerKey,
+                    fromBase64Url(found.sig), encoder.encode(`rubydown:address:${found.url}:${found.ts}`));
+                if (signed && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(found.url) && (!newest || found.ts >= newest.ts)) {
                     newest = found;
                 }
             } catch { /* not ours */ }
@@ -169,7 +204,8 @@
         try {
             const response = await fetch(computer + path, {
                 method: body ? 'POST' : 'GET',
-                headers: Object.assign({ Authorization: 'Bearer ' + token }, body ? { 'Content-Type': 'application/json' } : {}),
+                headers: Object.assign({ Authorization: 'Bearer ' + token, 'X-RubyDown-Device': device },
+                    body ? { 'Content-Type': 'application/json' } : {}),
                 body: body ? JSON.stringify(body) : undefined,
                 signal: controller.signal
             });
@@ -182,6 +218,7 @@
 
     function show(section) {
         $('notPaired').hidden = section !== 'notPaired';
+        $('approval').hidden = section !== 'approval';
         $('offline').hidden = section !== 'offline';
         $('form').hidden = section !== 'form';
         $('job').hidden = section !== 'job';
@@ -192,18 +229,55 @@
         $('connection').classList.toggle('ok', Boolean(ok));
     }
 
+    function stopWaiting() {
+        clearTimeout(approvalTimer);
+        approvalNumber++;
+    }
+
+    function offline() {
+        setConnection(T.offline);
+        show('offline');
+    }
+
+    /* Asks the computer to approve this phone, and keeps checking until someone answers there. */
+    async function askApproval() {
+        stopWaiting();
+        const number = approvalNumber;
+        const name = isIOS ? (/iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad') + (standalone ? ' (app)' : '')
+            : /Android/.test(navigator.userAgent) ? 'Android' : 'Browser';
+        let result;
+        try {
+            result = await api('/api/pair', { name });
+        } catch {
+            result = null;
+        }
+        if (number !== approvalNumber) return;
+        if (!result || result.status !== 200) return offline();
+        const { status, code } = result.data;
+        if (status === 'approved') return connect();
+        setConnection(T.waiting);
+        $('approvalText').textContent = T['approval_' + status] || T.approval_closed;
+        $('approvalCode').textContent = code || '';
+        $('approvalCode').hidden = !code;
+        $('askAgainBtn').hidden = status !== 'denied';
+        show('approval');
+        if (status !== 'denied') approvalTimer = setTimeout(askApproval, 3000);
+    }
+
     async function connect() {
+        stopWaiting();
         show(null);
         setConnection(T.connecting);
+        let approved;
         try {
             computer = await findComputer();
-            const { status } = await api('/api/ping');
+            const { status, data } = await api('/api/ping');
             if (status !== 200) throw new Error('ping');
+            approved = data.approved;
         } catch {
-            setConnection(T.offline);
-            show('offline');
-            return;
+            return offline();
         }
+        if (!approved) return askApproval();
         setConnection(T.connected, true);
         jobId = stored('rubydown-job');
         if (jobId) {
@@ -346,7 +420,7 @@
         $('checking').hidden = true;
         $('downloadBtn').disabled = false;
         const { status, data } = result;
-        if (status === 401) return connect();
+        if (status === 401 || status === 403) return connect();
         if (!data.success) return formError(T[data.code] || data.error || T.failed);
 
         checked = { url, info: data.info };
@@ -384,7 +458,7 @@
         $('downloadBtn').disabled = true;
         try {
             const { status, data } = await api('/api/download', request);
-            if (status === 401) return connect();
+            if (status === 401 || status === 403) return connect();
             if (!data.success) return formError(T[data.code] || T.failed);
             jobId = data.job_id;
             store('rubydown-job', jobId);
@@ -428,6 +502,11 @@
             result = null;
         }
         if (current !== jobId) return;
+        if (result && result.status === 403) {   // this phone was disconnected on the computer
+            jobId = null;
+            store('rubydown-job', null);
+            return connect();
+        }
         if (!result || !result.data.job) {
             if (result && (result.status === 404 || result.status === 401)) return endJob(T.gone);
             $('jobText').textContent = T.lost;
@@ -498,6 +577,7 @@
         });
         $('form').addEventListener('submit', startDownload);
         $('retryBtn').addEventListener('click', connect);
+        $('askAgainBtn').addEventListener('click', askApproval);
         $('againBtn').addEventListener('click', reset);
         $('cancelBtn').addEventListener('click', () => api(`/api/jobs/${jobId}/cancel`, {}).then(poll, poll));
         $('saveBtn').addEventListener('click', () => { $('savedNote').hidden = false; });
@@ -540,8 +620,10 @@
 
     async function pair() {
         const fromAddress = location.hash.slice(1);
-        const known = stored('rubydown-key');
-        let text = /^[A-Za-z0-9_-]{43}$/.test(fromAddress) ? fromAddress : known;
+        // The link: the pairing key, a dot, and the computer's public key
+        const isLink = value => /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{87}$/.test(value || '');
+        const known = isLink(stored('rubydown-key')) ? stored('rubydown-key') : null;
+        let text = isLink(fromAddress) ? fromAddress : known;
         // A link from someone else must not silently switch the phone to their computer
         if (known && text !== known && !confirm(T.replace_pairing)) text = known;
         if (!text) {
@@ -549,11 +631,28 @@
             show('notPaired');
             return;
         }
-        if (text !== stored('rubydown-key')) store('rubydown-job', null);
+        if (text !== stored('rubydown-key')) {
+            // A different computer gets a different secret
+            store('rubydown-job', null);
+            if (known) store('rubydown-device', null);
+        }
         store('rubydown-key', text);
+        device = stored('rubydown-device') || '';
+        if (!/^[A-Za-z0-9_-]{43}$/.test(device)) {
+            device = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+            store('rubydown-device', device);
+        }
         // Keep the key in the address, so a home screen icon includes it
         if (fromAddress !== text) history.replaceState(null, '', '#' + text);
-        key = fromBase64Url(text);
+        const [keyText, publicText] = text.split('.');
+        key = fromBase64Url(keyText);
+        try {
+            computerKey = await crypto.subtle.importKey('raw', fromBase64Url(publicText),
+                { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        } catch {
+            setConnection('');
+            return show('notPaired');
+        }
         token = toBase64Url(await derive('api'));
         $('homeHelp').hidden = standalone;
         connect();

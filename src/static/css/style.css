@@ -1326,6 +1326,132 @@ html[dir="ltr"] .settings-hint i {
     margin-right: 4px;
 }
 
+/* Phone access */
+.phone-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.phone-toggle input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent-red);
+}
+.phone-section {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    flex-shrink: 0;
+}
+.phone-section[open] {
+    display: block;
+}
+.phone-section summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+.phone-content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 14px;
+}
+.phone-privacy {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+#phonePending {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.phone-request {
+    border: 2px solid var(--accent-ruby);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-elevated);
+    padding: 12px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.phone-code {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: 8px;
+    color: var(--accent-rose);
+}
+.phone-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+.phone-devices {
+    align-self: stretch;
+}
+.phone-devices h4 {
+    margin-bottom: 6px;
+}
+.phone-devices ul {
+    list-style: none;
+}
+.phone-devices li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+.phone-devices li button {
+    width: auto;
+    flex: none;
+}
+#phoneActive {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+.phone-state {
+    color: var(--text-secondary);
+    text-align: center;
+}
+.phone-state.ready {
+    color: var(--accent-green);
+}
+.phone-qr {
+    background: #fff;
+    border-radius: var(--radius-md);
+    padding: 6px;
+    line-height: 0;
+}
+.phone-qr svg {
+    width: 230px;
+    height: 230px;
+}
+.phone-help {
+    background: var(--bg-surface-elevated);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.6;
+}
+.phone-help .settings-hint {
+    color: var(--text-secondary);
+}
+.phone-help h4 {
+    color: var(--accent-rose);
+}
+.phone-help ol {
+    padding-inline-start: 20px;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
     .search-card {

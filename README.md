@@ -8,6 +8,24 @@ A Windows desktop media downloader and precision trimmer, built on
 - Global hotkey (Ctrl+Alt+R) that opens the app and pastes the copied link
 - Tray icon, optional start with Windows
 - Interface in Hebrew, English and Russian
+- Phone access: scan a QR code once and download to your Android or iPhone, using your own PC
+
+## Phone access
+
+Off until you turn it on (**Settings → Connect phone** in the app). Your PC must be on with RubyDown
+running. It uses three free services, none of which needs an account:
+
+- A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+  carries the traffic between phone and PC. The app downloads `cloudflared` on first use.
+  Cloudflare offers these tunnels without any uptime guarantee.
+- [ntfy.sh](https://ntfy.sh/) passes the PC's current tunnel address to the phone, encrypted.
+- GitHub Pages hosts the phone page (the [docs](docs) folder), at <https://rubydown-app.github.io/>.
+
+The QR code alone is not enough: each new phone shows a four digit number and works only
+after you approve it on the PC, and it can ask only while the phone settings are open there.
+The same screen lists the connected phones and lets you disconnect one; **New code**
+disconnects all of them. Ad blocking DNS services may block `trycloudflare.com`; allow it
+if the app reports that your network blocks the connection.
 
 ## Download
 
