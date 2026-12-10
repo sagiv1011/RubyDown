@@ -24,7 +24,7 @@ import requests
 import phone
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories

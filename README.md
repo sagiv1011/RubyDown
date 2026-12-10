@@ -22,7 +22,7 @@ running. It uses three free services, none of which needs an account:
 - GitHub Pages hosts the phone page (the [docs](docs) folder), at <https://rubydown-app.github.io/>.
 
 The QR code alone is not enough: a new phone works only after you type into it the six digit
-code shown on the PC, and the code is accepted only while the phone settings are open there.
+code that appears on the PC once the phone has scanned, and the code is accepted only while the phone settings are open there.
 The same screen lists the connected phones and lets you rename or disconnect them; **New code**
 disconnects all of them. Ad blocking DNS services may block `trycloudflare.com`; allow it
 if the app reports that your network blocks the connection.

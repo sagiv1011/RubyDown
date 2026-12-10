@@ -272,8 +272,20 @@
         $('codeForm').hidden = !canType;
         if (status === 'wrong' || status === 'wait') $('pairCode').value = '';
         show('approval');
-        // While the user types, the screen is left alone
-        if (!canType) approvalTimer = setTimeout(askApproval, 3000);
+        approvalTimer = canType ? setTimeout(stillWaiting, 4000) : setTimeout(askApproval, 3000);
+    }
+
+    /* The computer shows the code only while a phone is waiting for it. This keeps saying so,
+       and leaves the screen alone while the user types. */
+    async function stillWaiting() {
+        const number = approvalNumber;
+        let status;
+        try {
+            status = (await api('/api/pair', {})).data.status;
+        } catch { /* try again */ }
+        if (number !== approvalNumber) return;
+        if (['approved', 'closed', 'full'].includes(status)) return askApproval();
+        approvalTimer = setTimeout(stillWaiting, 4000);
     }
 
     /* Browsers do not tell a web page the phone's Bluetooth name. Android gives the model. */

@@ -99,6 +99,22 @@ class PhoneApiTests(unittest.TestCase):
         self.assertEqual([d['name'] for d in self.service.status()['devices']], ['Android', 'iPhone'])
         self.assertNotIn('hash', self.service.status()['devices'][0])
 
+    def test_the_code_is_shown_only_after_a_phone_scanned(self):
+        self.service._settings['enabled'] = True
+        self.service.open_pairing()
+        self.assertEqual(self.service.status()['pair_code'], '')
+        self.assertEqual(self.ask('b' * 43), 'code_needed')
+        self.assertEqual(self.service.status()['pair_code'], self.service.pair_code)
+        self.service.phone_waiting_until = 0  # the phone was closed
+        self.assertEqual(self.service.status()['pair_code'], '')
+
+    def test_the_code_is_hidden_again_once_it_was_used(self):
+        self.service._settings['enabled'] = True
+        self.service.open_pairing()
+        self.assertEqual(self.ask('b' * 43), 'code_needed')
+        self.assertEqual(self.ask('b' * 43, self.service.pair_code), 'approved')
+        self.assertEqual(self.service.status()['pair_code'], '')
+
     def test_a_code_works_only_once(self):
         self.service.open_pairing()
         code = self.service.pair_code

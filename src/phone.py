@@ -66,6 +66,7 @@ CODE_DIGITS = 6
 MAX_CODE_TRIES = 5                # then a new code and a pause, so it cannot be guessed
 CODE_PAUSE_SECONDS = 60
 PAIRING_WINDOW_SECONDS = 90       # how long after the settings were last on screen
+PHONE_WAITING_SECONDS = 15        # the code is shown this long after a phone last asked for it
 SAVE_SEEN_SECONDS = 10 * 60
 
 NO_WINDOW_FLAG = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -218,6 +219,7 @@ class PhoneService:
         self.wrong_codes = 0  # since the last phone connected
         self.paused_until = 0.0
         self.pairing_until = 0.0
+        self.phone_waiting_until = 0.0
         self.started = {}  # job_id -> (start time, its folder)
         self.state = 'off'  # off, preparing, connecting, ready, error
         self.error = None
@@ -284,6 +286,7 @@ class PhoneService:
         self.pair_code = new_pair_code()
         self.wrong_codes = 0
         self.paused_until = 0.0
+        self.phone_waiting_until = 0.0
 
     def open_pairing(self):
         """Called while the phone settings are on screen: a phone may connect with the code."""
@@ -318,6 +321,7 @@ class PhoneService:
                 return 'closed'
             if len(self._settings['devices']) >= MAX_DEVICES:
                 return 'full'
+            self.phone_waiting_until = now + PHONE_WAITING_SECONDS  # show the code on screen
             if now < self.paused_until:
                 return 'wait'
             if not code:
@@ -382,7 +386,7 @@ class PhoneService:
                 result['link'] = link
                 result['qr_svg'] = segno.make(link, error='m').svg_inline(
                     omitsize=True, border=3, dark='#000', light='#fff')
-                result['pair_code'] = self.pair_code
+                result['pair_code'] = self.pair_code if time.time() < self.phone_waiting_until else ''
                 result['wrong_codes'] = self.wrong_codes
                 result['devices'] = [{k: d[k] for k in ('id', 'name', 'added', 'seen')}
                                      for d in self._settings['devices']]

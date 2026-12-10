@@ -1522,8 +1522,30 @@ html[dir="ltr"] .settings-hint i {
 }
 
 /* What's New window */
-.whats-new-list {
+.whats-new {
+    display: grid;
+    gap: 12px;
+}
+.whats-new section {
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 12px 16px;
+}
+.whats-new h4 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    color: var(--accent-rose);
+    font-size: 15px;
+}
+.whats-new ul {
     margin: 0;
     padding-inline-start: 20px;
-    line-height: 1.9;
+    line-height: 1.7;
+    font-size: 14px;
+}
+#whatsNewModal #closeWhatsNewBtn {
+    flex-shrink: 0;
 }
