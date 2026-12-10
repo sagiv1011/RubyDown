@@ -4,6 +4,8 @@ Build_Installer.bat
 RubyDown.spec
 tools/
 PROJECT.md
+Start.bat
+tests/
 
 # Build output
 build/

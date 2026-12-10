@@ -50,15 +50,6 @@ python src\main.py
 
 Add `--browser` to use your default browser instead of the app window.
 
-## Tests
-
-```powershell
-python -m unittest discover -s tests -v
-```
-
-The tests run headless in a temporary profile. The download tests need yt-dlp and FFmpeg
-on the PATH and use media generated on your machine.
-
 ## Responsible use
 
 Download only content you own or have permission to download, and follow the terms of the
