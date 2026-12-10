@@ -336,6 +336,18 @@
                 <button id="closeSettingsBtn" class="btn-icon" title="סגור"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body">
+                <!-- Shown only while a newer version exists -->
+                <div id="settingsUpdateRow" class="settings-update-row" style="display: none;">
+                    <span class="settings-update-text">
+                        <span class="update-dot" aria-hidden="true"></span>
+                        <span data-i18n="update_exists">קיים עדכון</span>
+                        <span id="settingsUpdateVersion" dir="ltr"></span>
+                    </span>
+                    <button id="updateNowBtn" type="button" class="btn btn-primary btn-sm" data-i18n="install_update">עדכן עכשיו</button>
+                    <a id="updateDownloadLink" class="btn btn-primary btn-sm" target="_blank" rel="noopener" data-i18n="download_update">הורד עדכון</a>
+                </div>
+                <div id="settingsUpdateFeedback" class="update-feedback" style="display: none;" aria-live="polite"></div>
+
                 <!-- Interface Language Setting -->
                 <div class="settings-group">
                     <label class="group-label"><i class="fa-solid fa-language"></i> <span data-i18n="settings_lang_label">שפת ממשק (Language):</span></label>
@@ -475,7 +487,7 @@
                     <label class="group-label" data-i18n="updates_label">עדכונים ותחזוקה:</label>
                     <div class="update-card">
                         <div class="update-info">
-                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.5.0') }}</strong>
+                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.5.1') }}</strong>
                             <p data-i18n="updates_desc">בלחיצה על עדכון, המערכת תעדכן את מנועי ההורדה ותבדוק גרסאות חדשות ב-GitHub.</p>
                         </div>
                         <button id="updateAllBtn" class="btn btn-primary btn-sm">
@@ -491,38 +503,6 @@
                     <button id="exitAppBtn" class="btn btn-outline-danger btn-sm" type="button" title="סגור את כל תהליכי התוכנה כולל פעילות הרקע">
                         <i class="fa-solid fa-power-off"></i> <span data-i18n="exit_app_btn">סגור את RubyDown לחלוטין (יציאה מלאה)</span>
                     </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- What's New (shown once after an update) -->
-    <div id="whatsNewModal" class="modal-backdrop" style="display: none;">
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
-            <div class="modal-header">
-                <h3 id="whatsNewTitle"><i class="fa-solid fa-gift"></i> <span data-i18n="whats_new_title">מה חדש בגרסה</span> {{ app_version }}</h3>
-            </div>
-            <div class="modal-body">
-                <p data-i18n="whats_new_updated">RubyDown עודכנה בהצלחה! זה מה שהשתנה מאז הגרסה הקודמת שלך:</p>
-                <div id="whatsNewList" class="whats-new"></div>
-                <button id="closeWhatsNewBtn" type="button" class="btn btn-primary" data-i18n="whats_new_ok">הבנתי</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- A newer version exists (shown whenever the window is opened) -->
-    <div id="updateModal" class="modal-backdrop" style="display: none;">
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
-            <div class="modal-header">
-                <h3 id="updateModalTitle"><i class="fa-solid fa-circle-up"></i> <span data-i18n="update_available">גרסה חדשה זמינה</span> <span id="updateModalVersion"></span></h3>
-            </div>
-            <div class="modal-body">
-                <div id="updateModalNotes" class="whats-new"></div>
-                <div id="updateModalFeedback" class="update-feedback" style="display: none;" aria-live="polite"></div>
-                <div class="update-modal-actions">
-                    <button id="updateNowBtn" type="button" class="btn btn-primary" data-i18n="install_update">עדכן עכשיו</button>
-                    <a id="updateDownloadLink" class="btn btn-primary" target="_blank" rel="noopener" data-i18n="download_update">הורד עדכון</a>
-                    <button id="updateLaterBtn" type="button" class="btn btn-outline" data-i18n="update_later">אחר כך</button>
                 </div>
             </div>
         </div>

@@ -22,11 +22,9 @@ from urllib.parse import parse_qs, urlsplit
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
 import phone
-import updates
-from updates import parse_version, release_version
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -182,8 +180,7 @@ def load_config():
         "language": initial_lang,
         "hotkey_enabled": True,
         "hotkey": "Ctrl+Alt+R",
-        "autostart_enabled": True,
-        "last_seen_version": APP_VERSION
+        "autostart_enabled": True
     }
     
     if not CONFIG_FILE.exists():
@@ -473,6 +470,9 @@ def normalize_url(raw_url):
 
 INVALID_URL_MSG = 'כתובת הקישור אינה תקינה. יש להזין כתובת שמתחילה ב-http או https.'
 
+def parse_version(text):
+    return tuple(int(n) for n in re.findall(r'\d+', str(text)))
+
 def kill_process_tree(proc):
     if not proc or proc.poll() is not None:
         return
@@ -625,28 +625,8 @@ def handle_config():
         return jsonify({
             'success': True,
             'config': CURRENT_CONFIG,
-            'engines': engines,
-            # true on the first start after an update
-            'show_whats_new': CURRENT_CONFIG.get('last_seen_version') != APP_VERSION
+            'engines': engines
         })
-
-@app.route('/api/whats-new', methods=['GET'])
-def whats_new():
-    """What changed between the version this user last saw and the installed one."""
-    try:
-        releases = fetch_releases()
-    except Exception:
-        # offline: say nothing now and try again the next time the window opens
-        return jsonify({'success': False})
-    changes = updates.changes_between(releases, CURRENT_CONFIG.get('last_seen_version'), APP_VERSION,
-                                      CURRENT_CONFIG.get('language', 'he'))
-    return jsonify({'success': True, 'changes': changes})
-
-@app.route('/api/whats-new/seen', methods=['POST'])
-def whats_new_seen():
-    CURRENT_CONFIG['last_seen_version'] = APP_VERSION
-    save_config(CURRENT_CONFIG)
-    return jsonify({'success': True})
 
 @app.route('/api/show-window', methods=['POST'])
 def show_window_endpoint():
@@ -691,9 +671,9 @@ def select_folder():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 UPDATE_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=30"
 UPDATE_DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
 INSTALLER_NAME = "RubyDown-Setup.exe"
+LINUX_PACKAGE_NAME = "RubyDown-linux.zip"
 INSTALLER_ARGS = ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1']
 
 UPDATE_STATE = {'status': 'idle', 'percent': 0, 'error': None}
@@ -704,10 +684,8 @@ def fetch_latest_release():
     r.raise_for_status()
     return r.json()
 
-def fetch_releases():
-    r = requests.get(RELEASES_API_URL, timeout=10, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
-    r.raise_for_status()
-    return r.json()
+def release_version(release):
+    return str(release.get('tag_name', '')).lstrip('vV').strip('.')
 
 # GitHub allows few anonymous requests per hour, so the answer is kept for a while
 UPDATE_CHECK_MAX_AGE = 15 * 60
@@ -741,9 +719,24 @@ def watch_for_updates(interval=6 * 60 * 60):
             time.sleep(interval)
     threading.Thread(target=loop, daemon=True).start()
 
+def linux_app_dir():
+    """The folder linux/install.sh installed into, or None when not running from there."""
+    if os.name == 'nt':
+        return None
+    folder = Path(__file__).resolve().parent
+    return folder if folder.name == 'app' and (folder.parent / 'venv').is_dir() else None
+
+def can_self_update():
+    """Only an installed copy updates itself, never a source checkout."""
+    if os.name == 'nt':
+        return bool(getattr(sys, 'frozen', False))
+    return linux_app_dir() is not None
+
+def package_name():
+    return INSTALLER_NAME if os.name == 'nt' else LINUX_PACKAGE_NAME
+
 def can_auto_install(release):
-    # The installer is a Windows program; elsewhere the user downloads the new version
-    return bool(os.name == 'nt' and getattr(sys, 'frozen', False) and find_installer_asset(release))
+    return bool(can_self_update() and find_installer_asset(release, package_name()))
 
 @app.route('/api/update/check', methods=['GET'])
 def update_check():
@@ -755,13 +748,12 @@ def update_check():
         'latest': release_version(release),
         'url': f'https://github.com/{GITHUB_REPO}/releases/latest',
         'can_auto_install': can_auto_install(release),
-        'notes': updates.note_blocks(release.get('body'), CURRENT_CONFIG.get('language', 'he')),
     })
 
-def find_installer_asset(release):
+def find_installer_asset(release, name=INSTALLER_NAME):
     """The installer of a release, only if it comes from our repository and has a checksum."""
     for asset in release.get('assets', []):
-        if (asset.get('name') == INSTALLER_NAME
+        if (asset.get('name') == name
                 and str(asset.get('browser_download_url', '')).startswith(UPDATE_DOWNLOAD_PREFIX)
                 and str(asset.get('digest', '')).startswith('sha256:')):
             return asset
@@ -771,6 +763,38 @@ def launch_installer(path):
     # The installer starts RubyDown again, which must not inherit this process's PyInstaller state
     env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')
     subprocess.Popen([str(path), *INSTALLER_ARGS], env=env, close_fds=True)
+
+def apply_linux_update(package, app_dir):
+    """Replaces the installed files with the ones in the downloaded zip.
+    System packages stay as linux/install.sh left them, so no password is needed."""
+    unpacked = package.parent / 'unpacked'
+    with zipfile.ZipFile(package) as z:
+        z.extractall(unpacked)
+    root = unpacked / 'RubyDown'
+    if not (root / 'src' / 'main.py').is_file():
+        raise RuntimeError('קובץ העדכון אינו תקין')
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', str(root / 'requirements.txt')],
+                   check=True, capture_output=True, timeout=600)
+
+    new_dir = app_dir.with_name('app.new')
+    old_dir = app_dir.with_name('app.old')
+    shutil.rmtree(new_dir, ignore_errors=True)
+    shutil.rmtree(old_dir, ignore_errors=True)
+    shutil.copytree(root / 'src', new_dir)
+    for name in ('LICENSE', 'requirements.txt'):
+        shutil.copy(root / name, new_dir / name)
+    app_dir.rename(old_dir)
+    try:
+        new_dir.rename(app_dir)
+    except OSError:
+        old_dir.rename(app_dir)
+        raise
+    shutil.rmtree(old_dir, ignore_errors=True)
+
+def restart_linux(app_dir):
+    # Waits until this process has quit, otherwise the new one only wakes the old window
+    subprocess.Popen(['/bin/sh', '-c', 'sleep 3; exec "$0" "$1"', sys.executable, str(app_dir / 'main.py')],
+                     cwd=str(app_dir.parent), start_new_session=True, close_fds=True)
 
 def quit_app():
     try:
@@ -790,12 +814,13 @@ def install_update():
     folder = None
     try:
         release = fetch_latest_release()
-        asset = find_installer_asset(release)
+        name = package_name()
+        asset = find_installer_asset(release, name)
         if parse_version(release_version(release)) <= parse_version(APP_VERSION) or not asset:
             raise RuntimeError('לא נמצא קובץ התקנה לגרסה חדשה')
 
         folder = Path(tempfile.mkdtemp(prefix='RubyDown-update-'))
-        installer = folder / INSTALLER_NAME
+        installer = folder / name
         checksum = hashlib.sha256()
         with requests.get(asset['browser_download_url'], stream=True, timeout=(15, 60)) as r:
             r.raise_for_status()
@@ -815,7 +840,13 @@ def install_update():
 
         with UPDATE_LOCK:
             UPDATE_STATE.update(status='installing', percent=100)
-        launch_installer(installer)
+        if name == LINUX_PACKAGE_NAME:
+            app_dir = linux_app_dir()
+            apply_linux_update(installer, app_dir)
+            shutil.rmtree(folder, ignore_errors=True)
+            restart_linux(app_dir)
+        else:
+            launch_installer(installer)
         time.sleep(1.5)  # let the screen show the "installing" message
         quit_app()
     except Exception as e:
@@ -827,7 +858,7 @@ def install_update():
 
 @app.route('/api/update/install', methods=['POST'])
 def start_update():
-    if not getattr(sys, 'frozen', False):
+    if not can_self_update():
         return jsonify({'success': False, 'error': 'עדכון אוטומטי זמין רק בגרסה המותקנת'}), 400
     with JOBS_LOCK:
         busy = any(j['status'] in ('starting', 'downloading', 'processing') for j in JOBS.values())

@@ -58,8 +58,9 @@ For Ubuntu, Debian and Linux Mint. From the project folder:
 bash linux/install.sh
 ```
 
-Not there yet on Linux: the tray icon, the global hotkey, start with the computer and one-click
-updates. Closing the window quits the app, so phone access works only while the window is open.
+Updates install from inside the app (Settings).
+
+Not there yet on Linux: the tray icon, the global hotkey and start with the computer. Closing the window quits the app, so phone access works only while the window is open.
 
 ## Responsible use
 

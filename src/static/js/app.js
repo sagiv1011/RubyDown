@@ -97,26 +97,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Custom Target Dir Button
     const changeTargetDirBtn = document.getElementById('changeTargetDirBtn');
 
-    document.getElementById('closeWhatsNewBtn').addEventListener('click', async () => {
-        document.getElementById('whatsNewModal').style.display = 'none';
-        try {
-            await fetch('/api/whats-new/seen', { method: 'POST' });
-        } catch (e) {
-            console.error('Error saving whats-new state:', e);
-        }
-        checkForUpdate();
-    });
-    document.getElementById('updateLaterBtn').addEventListener('click', () => {
-        document.getElementById('updateModal').style.display = 'none';
-    });
     document.getElementById('updateNowBtn').addEventListener('click', (e) => {
-        installUpdate(document.getElementById('updateModalFeedback'), e.currentTarget);
+        installUpdate(document.getElementById('settingsUpdateFeedback'), e.currentTarget);
     });
 
-    // Load initial app config & history, then "what's new" or "update available"
-    loadAppConfig().then(async (data) => {
-        if (!(data && data.show_whats_new && await showWhatsNew())) checkForUpdate();
-    });
+    // Load initial app config & history
+    loadAppConfig();
+    checkForUpdate();
     loadHistory();
 
     // Input handlers
@@ -162,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     openSettingsBtn.addEventListener('click', () => {
         settingsModal.style.display = 'flex';
         loadAppConfig();
+        checkForUpdate();
     });
     closeSettingsBtn.addEventListener('click', () => {
         settingsModal.style.display = 'none';
@@ -426,69 +414,24 @@ async function loadAppConfig() {
                 }
             }
         }
-        return data;
     } catch (e) {
         console.error('Error loading config:', e);
     }
 }
 
-// Release notes arrive as plain text blocks; they are never inserted as HTML
-function renderNotes(container, blocks) {
-    const section = document.createElement('section');
-    let list = null;
-    for (const block of blocks) {
-        const el = document.createElement({ heading: 'h4', item: 'li' }[block.type] || 'p');
-        el.textContent = block.text;
-        el.dir = 'auto';
-        if (block.type === 'item') {
-            if (!list) list = section.appendChild(document.createElement('ul'));
-            list.appendChild(el);
-        } else {
-            list = null;
-            section.appendChild(el);
-        }
-    }
-    container.appendChild(section);
-}
-
-// Once after an update: everything that changed since the version the user had
-async function showWhatsNew() {
-    try {
-        const data = await (await fetch('/api/whats-new')).json();
-        if (!data.success || !data.changes.length) return false;
-        const container = document.getElementById('whatsNewList');
-        container.textContent = '';
-        for (const change of data.changes) {
-            renderNotes(container, [{ type: 'heading', text: `v${change.version}` }, ...change.blocks]);
-        }
-        document.getElementById('whatsNewModal').style.display = 'flex';
-        return true;
-    } catch (e) {
-        console.error('Error loading release notes:', e);
-        return false;
-    }
-}
-
-// Also called by the app every time its window is opened again
+// A newer version only marks the settings button; the details are inside the settings.
+// Also called by the app every time its window is opened again.
 async function checkForUpdate() {
-    const modal = document.getElementById('updateModal');
-    const isOpen = (id) => document.getElementById(id).style.display === 'flex';
-    if (isOpen('updateModal') || isOpen('whatsNewModal')) return;
     try {
         const data = await (await fetch('/api/update/check')).json();
+        document.getElementById('openSettingsBtn').classList.toggle('has-update', data.has_update);
+        document.getElementById('settingsUpdateRow').style.display = data.has_update ? 'flex' : 'none';
         if (!data.has_update) return;
-        document.getElementById('updateModalVersion').textContent = `v${data.latest}`;
-        const notes = document.getElementById('updateModalNotes');
-        notes.textContent = '';
-        renderNotes(notes, data.notes);
-        document.getElementById('updateModalFeedback').style.display = 'none';
-        const button = document.getElementById('updateNowBtn');
+        document.getElementById('settingsUpdateVersion').textContent = `v${data.latest}`;
         const link = document.getElementById('updateDownloadLink');
-        button.disabled = false;
-        button.style.display = data.can_auto_install ? '' : 'none';
+        document.getElementById('updateNowBtn').style.display = data.can_auto_install ? '' : 'none';
         link.style.display = data.can_auto_install ? 'none' : '';
         link.href = data.url;
-        modal.style.display = 'flex';
     } catch (e) {
         console.error('Error checking for updates:', e);
     }

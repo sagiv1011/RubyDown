@@ -1522,41 +1522,39 @@ html[dir="ltr"] .settings-hint i {
 }
 
 /* What's New window */
-.whats-new {
-    display: grid;
-    gap: 12px;
+#openSettingsBtn {
+    position: relative;
 }
-.whats-new section {
+#openSettingsBtn.has-update::after,
+.update-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ffb000;
+}
+#openSettingsBtn.has-update::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    inset-inline-end: 5px;
+}
+.update-dot {
+    display: inline-block;
+}
+.settings-update-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: 8px 12px;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
-    padding: 12px 16px;
+    font-size: 14px;
 }
-.whats-new h4 {
+.settings-update-text {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 6px;
-    color: var(--accent-rose);
-    font-size: 15px;
-}
-.whats-new ul {
-    margin: 0;
-    padding-inline-start: 20px;
-    line-height: 1.7;
-    font-size: 14px;
-}
-.whats-new p {
-    margin: 4px 0;
-    font-size: 14px;
-}
-.update-modal-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-}
-#whatsNewModal #closeWhatsNewBtn {
-    flex-shrink: 0;
 }
