@@ -104,10 +104,19 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             console.error('Error saving whats-new state:', e);
         }
+        checkForUpdate();
+    });
+    document.getElementById('updateLaterBtn').addEventListener('click', () => {
+        document.getElementById('updateModal').style.display = 'none';
+    });
+    document.getElementById('updateNowBtn').addEventListener('click', (e) => {
+        installUpdate(document.getElementById('updateModalFeedback'), e.currentTarget);
     });
 
-    // Load initial app config & history
-    loadAppConfig();
+    // Load initial app config & history, then "what's new" or "update available"
+    loadAppConfig().then(async (data) => {
+        if (!(data && data.show_whats_new && await showWhatsNew())) checkForUpdate();
+    });
     loadHistory();
 
     // Input handlers
@@ -354,9 +363,6 @@ async function loadAppConfig() {
         const data = await res.json();
         if (data.success && data.config) {
             appConfig = data.config;
-            if (data.show_whats_new) {
-                document.getElementById('whatsNewModal').style.display = 'flex';
-            }
             const defaultDir = appConfig.default_download_dir;
             document.getElementById('defaultFolderInput').value = defaultDir;
 
@@ -420,10 +426,74 @@ async function loadAppConfig() {
                 }
             }
         }
+        return data;
     } catch (e) {
         console.error('Error loading config:', e);
     }
 }
+
+// Release notes arrive as plain text blocks; they are never inserted as HTML
+function renderNotes(container, blocks) {
+    const section = document.createElement('section');
+    let list = null;
+    for (const block of blocks) {
+        const el = document.createElement({ heading: 'h4', item: 'li' }[block.type] || 'p');
+        el.textContent = block.text;
+        el.dir = 'auto';
+        if (block.type === 'item') {
+            if (!list) list = section.appendChild(document.createElement('ul'));
+            list.appendChild(el);
+        } else {
+            list = null;
+            section.appendChild(el);
+        }
+    }
+    container.appendChild(section);
+}
+
+// Once after an update: everything that changed since the version the user had
+async function showWhatsNew() {
+    try {
+        const data = await (await fetch('/api/whats-new')).json();
+        if (!data.success || !data.changes.length) return false;
+        const container = document.getElementById('whatsNewList');
+        container.textContent = '';
+        for (const change of data.changes) {
+            renderNotes(container, [{ type: 'heading', text: `v${change.version}` }, ...change.blocks]);
+        }
+        document.getElementById('whatsNewModal').style.display = 'flex';
+        return true;
+    } catch (e) {
+        console.error('Error loading release notes:', e);
+        return false;
+    }
+}
+
+// Also called by the app every time its window is opened again
+async function checkForUpdate() {
+    const modal = document.getElementById('updateModal');
+    const isOpen = (id) => document.getElementById(id).style.display === 'flex';
+    if (isOpen('updateModal') || isOpen('whatsNewModal')) return;
+    try {
+        const data = await (await fetch('/api/update/check')).json();
+        if (!data.has_update) return;
+        document.getElementById('updateModalVersion').textContent = `v${data.latest}`;
+        const notes = document.getElementById('updateModalNotes');
+        notes.textContent = '';
+        renderNotes(notes, data.notes);
+        document.getElementById('updateModalFeedback').style.display = 'none';
+        const button = document.getElementById('updateNowBtn');
+        const link = document.getElementById('updateDownloadLink');
+        button.disabled = false;
+        button.style.display = data.can_auto_install ? '' : 'none';
+        link.style.display = data.can_auto_install ? 'none' : '';
+        link.href = data.url;
+        modal.style.display = 'flex';
+    } catch (e) {
+        console.error('Error checking for updates:', e);
+    }
+}
+window.checkForUpdate = checkForUpdate;
 
 // Update Current Destination Label (handles subfolders for video/audio/image or custom folder)
 function updateCurrentDestLabel() {
@@ -442,7 +512,8 @@ function updateCurrentDestLabel() {
         if (activeTab === 'audio') subfolder = t('subfolder_music');
         else if (activeTab === 'image') subfolder = t('subfolder_images');
         
-        const fullPath = defaultDir ? `${defaultDir}\\${subfolder}` : subfolder;
+        const separator = defaultDir && defaultDir.startsWith('/') ? '/' : '\\';
+        const fullPath = defaultDir ? `${defaultDir}${separator}${subfolder}` : subfolder;
         label.textContent = fullPath;
         label.title = fullPath;
     }
@@ -483,7 +554,7 @@ async function handleUnifiedUpdate() {
                                 <strong><i class="fa-solid fa-gift"></i> RubyDown:</strong> ${t('update_available')} (v${escapeHtml(r.rubydown_latest)})
                             </div>
                             ${r.can_auto_install ? `
-                            <button type="button" id="installUpdateBtn" class="btn btn-sm btn-primary" onclick="installUpdate()">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="installUpdate(document.getElementById('updateFeedback'), this)">
                                 <i class="fa-solid fa-download"></i> ${t('install_update')}
                             </button>` : `
                             <a href="${escapeHtml(r.rubydown_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">
@@ -528,13 +599,16 @@ async function handleUnifiedUpdate() {
 }
 
 // Download the new version, install it and restart (installed app only)
-async function installUpdate() {
-    const feedback = document.getElementById('updateFeedback');
+async function installUpdate(feedback, button) {
     const show = (icon, text) => {
+        feedback.style.display = 'block';
         feedback.innerHTML = `<i class="fa-solid ${icon}"></i> ${escapeHtml(text)}`;
     };
-    const fail = (reason) => show('fa-circle-xmark', `${t('update_failed')} ${reason || ''}`);
-    document.getElementById('installUpdateBtn').disabled = true;
+    const fail = (reason) => {
+        show('fa-circle-xmark', `${t('update_failed')} ${reason || ''}`);
+        button.disabled = false;
+    };
+    button.disabled = true;
 
     try {
         const res = await fetch('/api/update/install', { method: 'POST' });

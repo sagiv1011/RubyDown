@@ -50,6 +50,17 @@ python src\main.py
 
 Add `--browser` to use your default browser instead of the app window.
 
+## Linux (early version)
+
+For Ubuntu, Debian and Linux Mint. From the project folder:
+
+```bash
+bash linux/install.sh
+```
+
+Not there yet on Linux: the tray icon, the global hotkey, start with the computer and one-click
+updates. Closing the window quits the app, so phone access works only while the window is open.
+
 ## Responsible use
 
 Download only content you own or have permission to download, and follow the terms of the

@@ -85,6 +85,16 @@ def bring_window_to_front():
         except Exception:
             pass
 
+    if GLOBAL_WINDOW:
+        # Offer a waiting update on every opening. In a thread: evaluate_js can block the caller
+        threading.Thread(target=_offer_update, daemon=True).start()
+
+def _offer_update():
+    try:
+        GLOBAL_WINDOW.evaluate_js("if (window.checkForUpdate) { window.checkForUpdate(); }")
+    except Exception as e:
+        print(f"Error showing the update screen: {e}")
+
 def on_hotkey_triggered():
     """Called when user presses the global hotkey anywhere in the operating system."""
     bring_window_to_front()

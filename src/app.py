@@ -22,16 +22,24 @@ from urllib.parse import parse_qs, urlsplit
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
 import phone
+import updates
+from updates import parse_version, release_version
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
-APPDATA_DIR = Path(os.environ.get('APPDATA', os.path.expanduser('~'))) / APP_NAME
+def user_dir(windows_var, xdg_var, xdg_default):
+    """The per-user base folder: the Windows one, or the XDG one on Linux."""
+    if os.name == 'nt':
+        return Path(os.environ.get(windows_var, os.path.expanduser('~')))
+    return Path(os.environ.get(xdg_var) or Path(os.path.expanduser('~')) / xdg_default)
+
+APPDATA_DIR = user_dir('APPDATA', 'XDG_CONFIG_HOME', '.config') / APP_NAME
 APPDATA_DIR.mkdir(parents=True, exist_ok=True)
 
-LOCALAPPDATA_DIR = Path(os.environ.get('LOCALAPPDATA', os.path.expanduser('~'))) / APP_NAME / "bin"
+LOCALAPPDATA_DIR = user_dir('LOCALAPPDATA', 'XDG_DATA_HOME', '.local/share') / APP_NAME / "bin"
 LOCALAPPDATA_DIR.mkdir(parents=True, exist_ok=True)
 
 CONFIG_FILE = APPDATA_DIR / "config.json"
@@ -408,6 +416,8 @@ def auto_install_missing_dependencies():
                     temp_zip.unlink()
                 except Exception:
                     pass
+            elif not installed:
+                raise RuntimeError('FFmpeg חסר. התקינו אותו עם הפקודה: sudo apt install ffmpeg')
 
         with DEPENDENCY_LOCK:
             DEPENDENCY_STATE['percent'] = 100
@@ -462,9 +472,6 @@ def normalize_url(raw_url):
     return url
 
 INVALID_URL_MSG = 'כתובת הקישור אינה תקינה. יש להזין כתובת שמתחילה ב-http או https.'
-
-def parse_version(text):
-    return tuple(int(n) for n in re.findall(r'\d+', str(text)))
 
 def kill_process_tree(proc):
     if not proc or proc.poll() is not None:
@@ -623,6 +630,18 @@ def handle_config():
             'show_whats_new': CURRENT_CONFIG.get('last_seen_version') != APP_VERSION
         })
 
+@app.route('/api/whats-new', methods=['GET'])
+def whats_new():
+    """What changed between the version this user last saw and the installed one."""
+    try:
+        releases = fetch_releases()
+    except Exception:
+        # offline: say nothing now and try again the next time the window opens
+        return jsonify({'success': False})
+    changes = updates.changes_between(releases, CURRENT_CONFIG.get('last_seen_version'), APP_VERSION,
+                                      CURRENT_CONFIG.get('language', 'he'))
+    return jsonify({'success': True, 'changes': changes})
+
 @app.route('/api/whats-new/seen', methods=['POST'])
 def whats_new_seen():
     CURRENT_CONFIG['last_seen_version'] = APP_VERSION
@@ -672,6 +691,7 @@ def select_folder():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 UPDATE_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=30"
 UPDATE_DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
 INSTALLER_NAME = "RubyDown-Setup.exe"
 INSTALLER_ARGS = ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/RELAUNCH=1']
@@ -684,8 +704,59 @@ def fetch_latest_release():
     r.raise_for_status()
     return r.json()
 
-def release_version(release):
-    return str(release.get('tag_name', '')).lstrip('vV').strip('.')
+def fetch_releases():
+    r = requests.get(RELEASES_API_URL, timeout=10, headers={'User-Agent': f'{APP_NAME}/{APP_VERSION}'})
+    r.raise_for_status()
+    return r.json()
+
+# GitHub allows few anonymous requests per hour, so the answer is kept for a while
+UPDATE_CHECK_MAX_AGE = 15 * 60
+UPDATE_CHECK = {'time': 0.0, 'release': None}
+UPDATE_CHECK_LOCK = threading.Lock()
+UPDATE_LISTENERS = []  # called with the new version, or None (the tray icon uses this)
+
+def check_for_update(max_age=UPDATE_CHECK_MAX_AGE):
+    """The newer release if there is one, else None. Offline keeps the last answer."""
+    with UPDATE_CHECK_LOCK:
+        if not UPDATE_CHECK['time'] or time.time() - UPDATE_CHECK['time'] >= max_age:
+            try:
+                release = fetch_latest_release()
+                newer = parse_version(release_version(release)) > parse_version(APP_VERSION)
+                UPDATE_CHECK.update(time=time.time(), release=release if newer else None)
+            except Exception as e:
+                print(f"Update check failed: {ascii(e)}")
+        release = UPDATE_CHECK['release']
+    for listener in UPDATE_LISTENERS:
+        try:
+            listener(release_version(release) if release else None)
+        except Exception as e:
+            print(f"Update listener failed: {ascii(e)}")
+    return release
+
+def watch_for_updates(interval=6 * 60 * 60):
+    """Keeps checking while RubyDown runs in the background."""
+    def loop():
+        while True:
+            check_for_update(max_age=0)
+            time.sleep(interval)
+    threading.Thread(target=loop, daemon=True).start()
+
+def can_auto_install(release):
+    # The installer is a Windows program; elsewhere the user downloads the new version
+    return bool(os.name == 'nt' and getattr(sys, 'frozen', False) and find_installer_asset(release))
+
+@app.route('/api/update/check', methods=['GET'])
+def update_check():
+    release = check_for_update()
+    if not release:
+        return jsonify({'has_update': False})
+    return jsonify({
+        'has_update': True,
+        'latest': release_version(release),
+        'url': f'https://github.com/{GITHUB_REPO}/releases/latest',
+        'can_auto_install': can_auto_install(release),
+        'notes': updates.note_blocks(release.get('body'), CURRENT_CONFIG.get('language', 'he')),
+    })
 
 def find_installer_asset(release):
     """The installer of a release, only if it comes from our repository and has a checksum."""
@@ -820,7 +891,7 @@ def update_all():
             results['rubydown_status'] = 'has_update'
             results['rubydown_latest'] = tag
             results['rubydown_url'] = release.get('html_url', f'https://github.com/{GITHUB_REPO}/releases')
-            results['can_auto_install'] = bool(getattr(sys, 'frozen', False) and find_installer_asset(release))
+            results['can_auto_install'] = can_auto_install(release)
             results['all_up_to_date'] = False
     except Exception:
         pass  # offline: keep "up_to_date"

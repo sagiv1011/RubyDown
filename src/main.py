@@ -26,7 +26,7 @@ if os.name == 'nt' and 'WEBVIEW2_BROWSER_EXECUTABLE_FOLDER' not in os.environ:
 import threading
 import time
 import webview
-from app import app, init_app, APP_NAME
+from app import app, init_app, APP_NAME, UPDATE_LISTENERS, watch_for_updates
 
 def start_flask():
     app.run(host='127.0.0.1', port=5000, debug=False, use_reloader=False)
@@ -106,7 +106,8 @@ def main():
         # Intercept close ('X') button: if hotkey is active, hide window so shortcut stays active!
         def on_closing():
             from app import CURRENT_CONFIG
-            if CURRENT_CONFIG.get('hotkey_enabled', True):
+            # Linux has no tray icon or hotkey yet, so a hidden window could not be reached
+            if os.name == 'nt' and CURRENT_CONFIG.get('hotkey_enabled', True):
                 window.hide()
                 # Hidden settings must not keep accepting new phones. In a thread: calling the
                 # page from inside this event would hang the window
@@ -127,14 +128,22 @@ def main():
         hotkey_manager.start(enabled=hotkey_enabled, hotkey_str=hotkey_str)
         
         # Start system tray icon
-        from tray import tray_manager
-        tray_manager.start(icon_path)
+        tray_manager = None
+        if os.name == 'nt':
+            from tray import tray_manager
+            tray_manager.start(icon_path)
+            UPDATE_LISTENERS.append(tray_manager.set_update)
+            watch_for_updates()
         
         # Start webview GUI event loop
-        webview.start(gui='edgechromium', icon=icon_path if os.path.exists(icon_path) else None)
+        if os.name == 'nt':
+            webview.start(gui='edgechromium', icon=icon_path if os.path.exists(icon_path) else None)
+        else:
+            webview.start()
         
         # Clean exit on window close
-        tray_manager.stop()
+        if tray_manager:
+            tray_manager.stop()
         hotkey_manager.stop()
         os._exit(0)
     except Exception as e:

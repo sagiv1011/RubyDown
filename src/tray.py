@@ -44,6 +44,7 @@ TPM_RETURNCMD = 0x0100
 
 ID_OPEN = 1001
 ID_EXIT = 1002
+ID_UPDATE = 1003
 
 class WNDCLASSW(ctypes.Structure):
     _fields_ = [
@@ -86,6 +87,8 @@ class TrayIconManager:
         self.thread = None
         self._running = False
         self._wnd_proc_ref = None
+        self.update_version = None
+        self.update_hicon = None
 
     def start(self, icon_path=None):
         if self._running or os.name != 'nt':
@@ -138,9 +141,13 @@ class TrayIconManager:
         self.nid.uID = 1
         self.nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         self.nid.uCallbackMessage = WM_TRAYICON
-        self.nid.hIcon = self.hicon
-        self.nid.szTip = "RubyDown"
+        # The same icon with a dot, used while a newer version waits
+        if icon_path:
+            badge_path = os.path.join(os.path.dirname(icon_path), 'app_icon_update.ico')
+            if os.path.exists(badge_path):
+                self.update_hicon = user32.LoadImageW(None, badge_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
 
+        self._apply_update_state()
         shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self.nid))
 
         msg = wintypes.MSG()
@@ -153,21 +160,39 @@ class TrayIconManager:
             user32.DestroyWindow(self.hwnd)
         user32.UnregisterClassW(class_name, hinst)
 
-    def show_context_menu(self, hwnd):
+    def set_update(self, version):
+        """Marks the tray icon while a newer version exists (version=None removes the mark)."""
+        if version == self.update_version:
+            return
+        self.update_version = version
+        if self.nid:
+            self._apply_update_state()
+            shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(self.nid))
+
+    def _apply_update_state(self):
+        marked = bool(self.update_version)
+        self.nid.hIcon = (self.update_hicon or self.hicon) if marked else self.hicon
+        self.nid.szTip = f"RubyDown - {self._labels()['update']} ({self.update_version})" if marked else "RubyDown"
+
+    def _labels(self):
         try:
             from app import CURRENT_CONFIG
             lang = CURRENT_CONFIG.get("language", "he")
         except Exception:
             lang = "he"
-
         labels = {
-            'he': {'open': 'פתח את RubyDown', 'exit': 'סגור את RubyDown לחלוטין'},
-            'en': {'open': 'Open RubyDown', 'exit': 'Quit RubyDown Completely'},
-            'ru': {'open': 'Открыть RubyDown', 'exit': 'Закрыть RubyDown полностью'},
+            'he': {'open': 'פתח את RubyDown', 'exit': 'סגור את RubyDown לחלוטין', 'update': 'יש עדכון חדש'},
+            'en': {'open': 'Open RubyDown', 'exit': 'Quit RubyDown Completely', 'update': 'Update available'},
+            'ru': {'open': 'Открыть RubyDown', 'exit': 'Закрыть RubyDown полностью', 'update': 'Доступно обновление'},
         }
-        l = labels.get(lang, labels['en'])
+        return labels.get(lang, labels['en'])
+
+    def show_context_menu(self, hwnd):
+        l = self._labels()
 
         hmenu = user32.CreatePopupMenu()
+        if self.update_version:
+            user32.AppendMenuW(hmenu, MF_STRING, ID_UPDATE, f"{l['update']} ({self.update_version})")
         user32.AppendMenuW(hmenu, MF_STRING, ID_OPEN, l['open'])
         user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(hmenu, MF_STRING, ID_EXIT, l['exit'])
@@ -183,7 +208,7 @@ class TrayIconManager:
         )
         user32.DestroyMenu(hmenu)
 
-        if cmd == ID_OPEN:
+        if cmd in (ID_OPEN, ID_UPDATE):  # opening the window shows the update screen
             self.open_app()
         elif cmd == ID_EXIT:
             self.exit_app()

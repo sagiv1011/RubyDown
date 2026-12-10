@@ -20,6 +20,7 @@ import hmac
 import ipaddress
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -44,7 +45,13 @@ PHONE_PAGE_ORIGIN = 'https://rubydown-app.github.io'
 RELAY_URL = 'https://ntfy.sh/'
 CLOUDFLARED_API = 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest'
 CLOUDFLARED_PREFIX = 'https://github.com/cloudflare/cloudflared/releases/download/'
-CLOUDFLARED_ASSET = 'cloudflared-windows-amd64.exe'
+if os.name == 'nt':
+    CLOUDFLARED_ASSET = 'cloudflared-windows-amd64.exe'
+    CLOUDFLARED_NAME = 'cloudflared.exe'
+else:
+    arm = platform.machine().lower() in ('aarch64', 'arm64')
+    CLOUDFLARED_ASSET = 'cloudflared-linux-arm64' if arm else 'cloudflared-linux-amd64'
+    CLOUDFLARED_NAME = 'cloudflared'
 
 TUNNEL_URL_RE = re.compile(r'https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com')
 REPUBLISH_SECONDS = 3 * 3600      # the relay forgets messages after 12 hours
@@ -461,7 +468,7 @@ class PhoneService:
                 server.server_close()
 
     def ensure_cloudflared(self):
-        target = self.bin_dir / 'cloudflared.exe'
+        target = self.bin_dir / CLOUDFLARED_NAME
         if target.exists():
             return str(target)
         found = shutil.which('cloudflared')
@@ -489,6 +496,8 @@ class PhoneService:
         if checksum.hexdigest() != asset['digest'].split(':', 1)[1].lower():
             temp.unlink()
             raise RuntimeError('רכיב החיבור שהורד פגום')
+        if os.name != 'nt':
+            temp.chmod(0o755)
         temp.replace(target)
         return str(target)
 

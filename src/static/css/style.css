@@ -1546,6 +1546,17 @@ html[dir="ltr"] .settings-hint i {
     line-height: 1.7;
     font-size: 14px;
 }
+.whats-new p {
+    margin: 4px 0;
+    font-size: 14px;
+}
+.update-modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
 #whatsNewModal #closeWhatsNewBtn {
     flex-shrink: 0;
 }
