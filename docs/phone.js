@@ -59,29 +59,38 @@
 
     Object.assign(TEXT.he, {
         not_paired_text: 'במחשב, פתח את RubyDown, היכנס להגדרות (גלגל השיניים) ← "חיבור לטלפון", וסרוק את קוד ה-QR עם מצלמת הטלפון.',
-        approval_title: 'צריך לאשר את הטלפון במחשב', waiting: 'ממתין לאישור',
-        approval_pending: 'במחשב, ודא שמופיע המספר הזה ולחץ "אשר":',
-        approval_closed: 'במחשב, פתח את RubyDown ← הגדרות (גלגל השיניים) ← "חיבור לטלפון". הבקשה תישלח לבד.',
-        approval_full: 'יש במחשב יותר מדי טלפונים. בהגדרות ← "חיבור לטלפון" נתק טלפון או דחה בקשה.',
-        approval_denied: 'הבקשה נדחתה במחשב.',
+        approval_title: 'חיבור הטלפון למחשב', waiting: 'ממתין לקוד',
+        approval_code_needed: 'במחשב, ליד קוד ה-QR, מופיע מספר בן 6 ספרות. הקלד אותו כאן.',
+        approval_wrong: 'הקוד שגוי. בדוק במחשב והקלד שוב.',
+        approval_wait: 'יותר מדי ניסיונות שגויים. המתן דקה והקלד את הקוד החדש שמופיע במחשב.',
+        approval_closed: 'במחשב, פתח את RubyDown ← הגדרות (גלגל השיניים) ← "חיבור לטלפון".',
+        approval_full: 'יש במחשב יותר מדי טלפונים מחוברים. בהגדרות ← "חיבור לטלפון" נתק אחד מהם.',
+        code_label: 'הקוד שמופיע במחשב', name_label: 'שם הטלפון (כך יופיע במחשב)', connect_btn: 'התחבר',
+        limited_quality: 'יוטיוב מגביל כרגע את המחשב שלך, ולכן יש רק איכות נמוכה. בדרך כלל זה עובר תוך כמה שעות.',
         privacy: '🔒 החיבור הוא למחשב שלך בלבד. RubyDown לא אוספת ולא שומרת מידע עליך או על ההורדות שלך.'
     });
     Object.assign(TEXT.en, {
         not_paired_text: 'On your computer, open RubyDown, go to Settings (the gear) → "Connect phone", and scan the QR code with your phone camera.',
-        approval_title: 'Approve this phone on your computer', waiting: 'Waiting for approval',
-        approval_pending: 'On your computer, check that you see this number and press "Approve":',
-        approval_closed: 'On your computer, open RubyDown → Settings (the gear) → "Connect phone". The request is sent by itself.',
-        approval_full: 'Your computer has too many phones. In Settings → "Connect phone", disconnect a phone or refuse a request.',
-        approval_denied: 'The request was refused on the computer.',
+        approval_title: 'Connect this phone to your computer', waiting: 'Waiting for the code',
+        approval_code_needed: 'Your computer shows a 6 digit number next to the QR code. Type it here.',
+        approval_wrong: 'Wrong code. Check the computer and type it again.',
+        approval_wait: 'Too many wrong tries. Wait a minute, then type the new code shown on the computer.',
+        approval_closed: 'On your computer, open RubyDown → Settings (the gear) → "Connect phone".',
+        approval_full: 'Your computer has too many connected phones. Disconnect one in Settings → "Connect phone".',
+        code_label: 'The code on your computer', name_label: 'Name of this phone (shown on the computer)', connect_btn: 'Connect',
+        limited_quality: 'YouTube is limiting your computer right now, so only a low quality is offered. This usually passes within a few hours.',
         privacy: '🔒 You connect to your own computer only. RubyDown does not collect or keep information about you or your downloads.'
     });
     Object.assign(TEXT.ru, {
         not_paired_text: 'На компьютере откройте RubyDown, зайдите в Настройки (шестерёнка) → «Подключить телефон» и отсканируйте QR-код камерой телефона.',
-        approval_title: 'Подтвердите телефон на компьютере', waiting: 'Ожидание подтверждения',
-        approval_pending: 'Убедитесь, что на компьютере тот же номер, и нажмите «Разрешить»:',
-        approval_closed: 'На компьютере откройте RubyDown → Настройки (шестерёнка) → «Подключить телефон». Запрос отправится сам.',
-        approval_full: 'На компьютере слишком много телефонов. В Настройках → «Подключить телефон» отключите телефон или отклоните запрос.',
-        approval_denied: 'Запрос отклонён на компьютере.',
+        approval_title: 'Подключение телефона к компьютеру', waiting: 'Ожидание кода',
+        approval_code_needed: 'На компьютере рядом с QR-кодом показано число из 6 цифр. Введите его здесь.',
+        approval_wrong: 'Неверный код. Проверьте компьютер и введите снова.',
+        approval_wait: 'Слишком много неверных попыток. Подождите минуту и введите новый код с компьютера.',
+        approval_closed: 'На компьютере откройте RubyDown → Настройки (шестерёнка) → «Подключить телефон».',
+        approval_full: 'К компьютеру подключено слишком много телефонов. Отключите один в Настройках → «Подключить телефон».',
+        code_label: 'Код с компьютера', name_label: 'Название телефона (видно на компьютере)', connect_btn: 'Подключить',
+        limited_quality: 'YouTube сейчас ограничивает ваш компьютер, поэтому доступно только низкое качество. Обычно это проходит за несколько часов.',
         privacy: '🔒 Вы подключаетесь только к своему компьютеру. RubyDown не собирает и не хранит сведения о вас и ваших загрузках.'
     });
 
@@ -239,29 +248,43 @@
         show('offline');
     }
 
-    /* Asks the computer to approve this phone, and keeps checking until someone answers there. */
-    async function askApproval() {
+    /* Until this phone is approved: waits for the computer's settings to be open, then for the
+       code shown there. Without a code it only asks what the computer is ready for. */
+    async function askApproval(code) {
         stopWaiting();
         const number = approvalNumber;
-        const name = isIOS ? (/iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad') + (standalone ? ' (app)' : '')
-            : /Android/.test(navigator.userAgent) ? 'Android' : 'Browser';
         let result;
         try {
-            result = await api('/api/pair', { name });
+            result = await api('/api/pair', code ? { code, name: $('phoneName').value } : {});
         } catch {
             result = null;
         }
         if (number !== approvalNumber) return;
         if (!result || result.status !== 200) return offline();
-        const { status, code } = result.data;
-        if (status === 'approved') return connect();
+        const { status } = result.data;
+        if (status === 'approved') {
+            store('rubydown-name', $('phoneName').value);
+            return connect();
+        }
+        const canType = ['code_needed', 'wrong', 'wait'].includes(status);
         setConnection(T.waiting);
         $('approvalText').textContent = T['approval_' + status] || T.approval_closed;
-        $('approvalCode').textContent = code || '';
-        $('approvalCode').hidden = !code;
-        $('askAgainBtn').hidden = status !== 'denied';
+        $('codeForm').hidden = !canType;
+        if (status === 'wrong' || status === 'wait') $('pairCode').value = '';
         show('approval');
-        if (status !== 'denied') approvalTimer = setTimeout(askApproval, 3000);
+        // While the user types, the screen is left alone
+        if (!canType) approvalTimer = setTimeout(askApproval, 3000);
+    }
+
+    /* Browsers do not tell a web page the phone's Bluetooth name. Android gives the model. */
+    async function suggestName() {
+        let name = /iPad/.test(navigator.userAgent) || (isIOS && !/iPhone|iPod/.test(navigator.userAgent)) ? 'iPad'
+            : isIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Browser';
+        try {
+            const { model } = await navigator.userAgentData.getHighEntropyValues(['model']);
+            if (model) name = model;
+        } catch { /* not offered by this browser */ }
+        if (!$('phoneName').value) $('phoneName').value = stored('rubydown-name') || name;
     }
 
     async function connect() {
@@ -432,6 +455,7 @@
         document.querySelector('[data-type="video"]').hidden = !info.has_video;
         document.querySelector('[data-type="audio"]').hidden = !info.has_video;
         $('details').hidden = false;
+        $('limitedNote').hidden = !info.limited;
         $('downloadBtn').textContent = T.download;
         chooseType(info.has_video ? 'video' : 'image');
     }
@@ -577,7 +601,17 @@
         });
         $('form').addEventListener('submit', startDownload);
         $('retryBtn').addEventListener('click', connect);
-        $('askAgainBtn').addEventListener('click', askApproval);
+        $('codeForm').addEventListener('submit', event => {
+            event.preventDefault();
+            const code = $('pairCode').value.replace(/\D/g, '');
+            if (code) askApproval(code);
+        });
+        // The sixth digit sends the code
+        $('pairCode').addEventListener('input', () => {
+            const code = $('pairCode').value.replace(/\D/g, '');
+            if (code.length === 6) askApproval(code);
+        });
+        suggestName();
         $('againBtn').addEventListener('click', reset);
         $('cancelBtn').addEventListener('click', () => api(`/api/jobs/${jobId}/cancel`, {}).then(poll, poll));
         $('saveBtn').addEventListener('click', () => { $('savedNote').hidden = false; });

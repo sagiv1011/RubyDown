@@ -6,9 +6,9 @@ port reachable from outside. The tunnel address changes on every run, so it is s
 encrypted, to a public relay (ntfy.sh) where the phone page (docs/) looks it up.
 
 The QR code carries one random key. From it come the relay channel name, the encryption
-key and an API password. That password alone only lets a phone ask to be connected: every
-phone also makes a secret of its own, and works only after it was approved on the computer.
-Requests are accepted only while the phone settings are open on the computer.
+key and an API password. That password alone only lets a phone try to connect: every
+phone also makes a secret of its own, and works only after the code shown on the computer
+was typed into it. Codes are accepted only while the phone settings are open there.
 
 Anyone holding the QR link can write to the relay, so the address is also signed with a
 private key that never leaves this computer. The link carries only the public half, and the
@@ -62,9 +62,10 @@ ACTIVE_STATUSES = ('starting', 'downloading', 'processing')
 DEVICE_HEADER = 'X-RubyDown-Device'
 DEVICE_SECRET_RE = re.compile(r'[A-Za-z0-9_-]{43}')
 MAX_DEVICES = 10
-MAX_PENDING = 3
+CODE_DIGITS = 6
+MAX_CODE_TRIES = 5                # then a new code and a pause, so it cannot be guessed
+CODE_PAUSE_SECONDS = 60
 PAIRING_WINDOW_SECONDS = 90       # how long after the settings were last on screen
-PENDING_SECONDS = 5 * 60
 SAVE_SEEN_SECONDS = 10 * 60
 
 NO_WINDOW_FLAG = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -105,6 +106,14 @@ def public_key_text(signing_key):
     """The public half, as it appears in the QR link."""
     return b64url(signing_key.public_key().public_bytes(serialization.Encoding.X962,
                                                         serialization.PublicFormat.UncompressedPoint))
+
+
+def new_pair_code():
+    return f'{secrets.randbelow(10 ** CODE_DIGITS):0{CODE_DIGITS}d}'
+
+
+def clean_name(text):
+    return ''.join(c for c in str(text or '') if c.isprintable()).strip()[:40]
 
 
 def seal_address(key, signing_key, url):
@@ -205,8 +214,9 @@ class PhoneService:
         self.lock = threading.Lock()
         self.jobs = {}  # job_id -> token that allows saving its file
         self.owners = {}  # job_id -> id of the phone that started it
-        self.pending = {}  # secret hash -> a phone waiting for approval
-        self.denied = set()  # secret hashes to tell "no" once
+        self.pair_code = new_pair_code()
+        self.wrong_codes = 0  # since the last phone connected
+        self.paused_until = 0.0
         self.pairing_until = 0.0
         self.started = {}  # job_id -> (start time, its folder)
         self.state = 'off'  # off, preparing, connecting, ready, error
@@ -259,8 +269,7 @@ class PhoneService:
             self._settings['sign_key'] = new_signing_key()
             self._settings['devices'] = []
             self._save_settings()
-            self.pending.clear()
-            self.denied.clear()
+            self._forget_attempts()
             self.publish_at = 0.0
         self.cancel_all()
         with self.lock:
@@ -271,14 +280,17 @@ class PhoneService:
 
     # ----- which phones may use this computer -----
 
-    def open_pairing(self):
-        """Called while the phone settings are on screen: new phones may ask to connect."""
-        self.pairing_until = time.time() + PAIRING_WINDOW_SECONDS
+    def _forget_attempts(self):
+        self.pair_code = new_pair_code()
+        self.wrong_codes = 0
+        self.paused_until = 0.0
 
-    def _drop_old_requests(self):
-        for key, waiting in list(self.pending.items()):
-            if time.time() - waiting['at'] > PENDING_SECONDS:
-                del self.pending[key]
+    def open_pairing(self):
+        """Called while the phone settings are on screen: a phone may connect with the code."""
+        with self.lock:
+            if time.time() > self.pairing_until:
+                self.pair_code = new_pair_code()  # each opening of the settings shows a new one
+            self.pairing_until = time.time() + PAIRING_WINDOW_SECONDS
 
     def device_for(self, secret):
         """The approved phone that holds this secret, or None."""
@@ -295,60 +307,46 @@ class PhoneService:
     def _approved(self, hashed):
         return next((d for d in self._settings['devices'] if hmac.compare_digest(d['hash'], hashed)), None)
 
-    def request_pairing(self, secret, name):
-        """Returns (status, code). The code is shown on both screens, so the user can compare."""
+    def connect_phone(self, secret, code, name):
+        """Adds the phone if it sends the code that is on the computer's screen."""
         hashed = device_hash(secret)
         with self.lock:
             if self._approved(hashed):
-                return 'approved', None
-            if hashed in self.denied:
-                self.denied.discard(hashed)
-                return 'denied', None
-            self._drop_old_requests()
-            if hashed in self.pending:
-                return 'pending', self.pending[hashed]['code']
-            if time.time() > self.pairing_until:
-                return 'closed', None
-            if len(self.pending) >= MAX_PENDING or len(self._settings['devices']) >= MAX_DEVICES:
-                return 'full', None
-            used = {w['code'] for w in self.pending.values()}
-            code = f'{secrets.randbelow(10000):04d}'
-            while code in used:
-                code = f'{secrets.randbelow(10000):04d}'
-            name = ''.join(c for c in str(name or '') if c.isprintable()).strip()[:40]
-            self.pending[hashed] = {'id': secrets.token_hex(8), 'name': name or 'Phone',
-                                    'code': code, 'at': time.time()}
-            return 'pending', code
-
-    def _take_request(self, request_id):
-        self._drop_old_requests()
-        for hashed, waiting in self.pending.items():
-            if waiting['id'] == request_id:
-                return hashed, self.pending.pop(hashed)
-        return None, None
-
-    def approve(self, request_id):
-        with self.lock:
-            hashed, waiting = self._take_request(request_id)
-            if not waiting or len(self._settings['devices']) >= MAX_DEVICES:
-                return False
-            now = int(time.time())
-            self._settings['devices'].append({'id': waiting['id'], 'hash': hashed, 'name': waiting['name'],
-                                              'added': now, 'seen': now})
+                return 'approved'
+            now = time.time()
+            if now > self.pairing_until:
+                return 'closed'
+            if len(self._settings['devices']) >= MAX_DEVICES:
+                return 'full'
+            if now < self.paused_until:
+                return 'wait'
+            if not code:
+                return 'code_needed'
+            if not hmac.compare_digest(str(code).encode(), self.pair_code.encode()):
+                self.wrong_codes += 1
+                if self.wrong_codes % MAX_CODE_TRIES:
+                    return 'wrong'
+                self.pair_code = new_pair_code()
+                self.paused_until = now + CODE_PAUSE_SECONDS
+                return 'wait'
+            self._settings['devices'].append({'id': secrets.token_hex(8), 'hash': hashed,
+                                              'name': clean_name(name) or 'Phone',
+                                              'added': int(now), 'seen': int(now)})
             self._save_settings()
-        return True
+            self._forget_attempts()  # a code works once
+        return 'approved'
 
-    def deny(self, request_id):
+    def rename_device(self, device_id, name):
+        name = clean_name(name)
         with self.lock:
-            hashed, _ = self._take_request(request_id)
-            if hashed:
-                self.denied.add(hashed)
+            for device in self._settings['devices']:
+                if name and device['id'] == device_id:
+                    device['name'] = name
+                    self._save_settings()
 
     def remove_device(self, device_id):
         """Disconnects one phone, stops its downloads and cuts the links to its files."""
         with self.lock:
-            # Tell it "no" once, so it does not ask again right away and get approved by mistake
-            self.denied.update(d['hash'] for d in self._settings['devices'] if d['id'] == device_id)
             self._settings['devices'] = [d for d in self._settings['devices'] if d['id'] != device_id]
             self._save_settings()
             theirs = [job_id for job_id, owner in self.owners.items() if owner == device_id]
@@ -384,8 +382,8 @@ class PhoneService:
                 result['link'] = link
                 result['qr_svg'] = segno.make(link, error='m').svg_inline(
                     omitsize=True, border=3, dark='#000', light='#fff')
-                self._drop_old_requests()
-                result['pending'] = [{k: w[k] for k in ('id', 'name', 'code')} for w in self.pending.values()]
+                result['pair_code'] = self.pair_code
+                result['wrong_codes'] = self.wrong_codes
                 result['devices'] = [{k: d[k] for k in ('id', 'name', 'added', 'seen')}
                                      for d in self._settings['devices']]
         return result
@@ -419,7 +417,6 @@ class PhoneService:
             if self._stop:
                 self._stop.set()
             self.state, self.error, self.public_url = 'off', None, None
-            self.pending.clear()
             self.pairing_until = 0.0
         self.cancel_all()
 
@@ -620,9 +617,8 @@ class PhoneService:
             if not DEVICE_SECRET_RE.fullmatch(secret):
                 return jsonify(success=False, code='bad_device'), 400
             data = request.get_json(silent=True)
-            name = data.get('name') if isinstance(data, dict) else None
-            status, code = self.request_pairing(secret, name)
-            return jsonify(success=True, status=status, code=code)
+            data = data if isinstance(data, dict) else {}
+            return jsonify(success=True, status=self.connect_phone(secret, data.get('code'), data.get('name')))
 
         def read_request():
             data = request.get_json(silent=True)

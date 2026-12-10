@@ -31,8 +31,13 @@
         <section id="approval" class="card" hidden aria-live="polite">
             <h2 data-t="approval_title"></h2>
             <p id="approvalText"></p>
-            <p id="approvalCode" class="code" dir="ltr" hidden></p>
-            <button id="askAgainBtn" type="button" class="primary" hidden data-t="retry"></button>
+            <form id="codeForm" novalidate hidden>
+                <label for="phoneName" data-t="name_label"></label>
+                <input id="phoneName" maxlength="40" dir="auto" autocomplete="off">
+                <label for="pairCode" data-t="code_label"></label>
+                <input id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr">
+                <button type="submit" class="primary" data-t="connect_btn"></button>
+            </form>
         </section>
 
         <section id="offline" class="card" hidden>
@@ -66,6 +71,7 @@
                     <label for="quality" data-t="quality"></label>
                     <select id="quality"></select>
                     <p id="qualityWarning" class="muted" hidden data-t="quality_warning"></p>
+                    <p id="limitedNote" class="muted" hidden data-t="limited_quality"></p>
                 </div>
                 <div id="trimArea">
                     <label class="switch"><input id="trimOn" type="checkbox"><span data-t="trim"></span></label>

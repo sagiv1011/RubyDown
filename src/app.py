@@ -18,13 +18,13 @@ import uuid
 import hashlib
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort
 import requests
 import phone
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -850,6 +850,36 @@ def trigger_dependency_install():
     return jsonify({'success': True, 'message': 'התקנת רכיבים החלה ברקע'})
 
 
+# YouTube asks for a sign-in when it got too many requests from this connection.
+# These other players usually still answer, but only with a low quality.
+FALLBACK_PLAYER_ARGS = ['--extractor-args', 'youtube:player_client=tv,mweb,web']
+
+def is_bot_check(text):
+    return any(k in str(text).lower() for k in ('not a bot', 'confirm you', 'sign in'))
+
+def youtube_video_id(url):
+    """The video id of a YouTube address, or None."""
+    parts = urlsplit(url)
+    host = (parts.hostname or '').lower()
+    found = ''
+    if host == 'youtu.be':
+        found = parts.path[1:].split('/')[0]
+    elif host == 'youtube.com' or host.endswith('.youtube.com'):
+        match = re.match(r'/(?:shorts|live|embed)/([^/]+)', parts.path)
+        found = match.group(1) if match else parse_qs(parts.query).get('v', [''])[0]
+    return found if re.fullmatch(r'[A-Za-z0-9_-]{11}', found) else None
+
+def save_youtube_thumbnail(video_id, dest_folder, name):
+    """Takes the picture straight from YouTube's image server, which works even when
+    yt-dlp is refused. Returns the file name, or None."""
+    for size in ('maxresdefault', 'hqdefault'):  # not every video has the large one
+        r = requests.get(f'https://i.ytimg.com/vi/{video_id}/{size}.jpg', timeout=15, allow_redirects=False)
+        if r.status_code == 200:
+            filename = f"{get_unique_base_name(dest_folder, name)}.jpg"
+            (dest_folder / filename).write_bytes(r.content)
+            return filename
+    return None
+
 def format_friendly_error(raw_error, lang='he'):
     if not raw_error:
         return 'שגיאה בעיבוד הקישור. אנא נסה שוב.' if lang == 'he' else 'Error processing link. Please try again.'
@@ -859,11 +889,11 @@ def format_friendly_error(raw_error, lang='he'):
     # 1. Bot detection / Sign in
     if any(k in err.lower() for k in ('not a bot', 'confirm you', 'sign in', 'captcha')):
         if lang == 'he':
-            return 'יוטיוב דורש אימות משתמש (הגנת בוטים). מומלץ לנסות שוב בעוד מספר רגעים או להשתמש בקישור אחר.'
+            return 'יוטיוב חוסם זמנית את החיבור הזה בגלל יותר מדי בקשות. בדרך כלל זה עובר תוך כמה שעות.'
         elif lang == 'ru':
-            return 'YouTube запрашивает проверку на бота. Пожалуйста, повторите попытку через несколько минут.'
+            return 'YouTube временно ограничил это подключение из-за большого числа запросов. Обычно это проходит за несколько часов.'
         else:
-            return 'YouTube requires verification (bot protection). Please try again in a few moments.'
+            return 'YouTube is temporarily blocking this connection after too many requests. It usually passes within a few hours.'
 
     # 2. Timeout
     if any(k in err.lower() for k in ('timed out', 'timeout')):
@@ -1141,10 +1171,12 @@ def inspect_for_phone(url):
     def run(extra=()):
         return subprocess.run([*base, *extra, '--', url], capture_output=True, text=True, encoding='utf-8',
                               errors='replace', timeout=45, creationflags=NO_WINDOW_FLAG)
+    limited = False
     try:
         proc = run()
-        if proc.returncode != 0 and any(k in proc.stderr.lower() for k in ('not a bot', 'confirm you', 'sign in')):
-            proc = run(['--extractor-args', 'youtube:player_client=tv,mweb,web'])
+        if proc.returncode != 0 and is_bot_check(proc.stderr):
+            limited = True
+            proc = run(FALLBACK_PLAYER_ARGS)
         if proc.returncode != 0:
             raise ValueError(format_friendly_error(proc.stderr.strip(), lang))
         info = json.loads(proc.stdout)
@@ -1164,6 +1196,8 @@ def inspect_for_phone(url):
         'youtube_id': info.get('id') if is_youtube else None,
         'heights': heights,
         'has_video': bool(has_video or info.get('duration')),
+        # Only a low quality because YouTube is limiting us: the phone says so
+        'limited': limited and max(heights, default=0) <= 480,
     }
 
 def get_unique_base_name(dest_folder: Path, base_name: str) -> str:
@@ -1344,12 +1378,23 @@ def _download_media(job_id, params):
                             JOBS[job_id]['filename'] = fpath.name
                             JOBS[job_id]['dest_folder'] = str(dest_folder)
                         return
+                video_id = youtube_video_id(url)
+                if video_id:
+                    filename = save_youtube_thumbnail(
+                        video_id, dest_folder, safe_custom_filename or media_title or f'youtube-{video_id}')
+                    if filename:
+                        with JOBS_LOCK:
+                            JOBS[job_id].update(status='completed', progress=100, filename=filename,
+                                                dest_folder=str(dest_folder), message='התמונה ירדה בהצלחה!')
+                        return
                 raise Exception(res.stderr or 'שגיאה בשמירת התמונה')
 
         except Exception as e:
+            friendly = format_friendly_error(str(e), CURRENT_CONFIG.get('language', 'he'))
             with JOBS_LOCK:
                 JOBS[job_id]['status'] = 'error'
-                JOBS[job_id]['error'] = str(e)
+                JOBS[job_id]['error'] = friendly
+                JOBS[job_id]['message'] = friendly
         return
 
     # Handle Video or Audio Download
@@ -1359,6 +1404,8 @@ def _download_media(job_id, params):
     cmd = [yt_tool, '--newline', '--no-playlist']
     if params.get('phone_compatible'):
         cmd.extend(PHONE_YTDLP_ARGS)
+    if params.get('fallback_player'):
+        cmd.extend(FALLBACK_PLAYER_ARGS)
     
     if os.path.isabs(ffmpeg_tool):
         cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
@@ -1476,6 +1523,9 @@ def _download_media(job_id, params):
                 JOBS[job_id]['filename'] = last_filename
                 JOBS[job_id]['dest_folder'] = str(dest_folder)
                 JOBS[job_id]['message'] = 'ההורדה הושלמה בהצלחה!'
+        elif is_bot_check(last_error_line) and not params.get('fallback_player'):
+            # Once more with the other players (see FALLBACK_PLAYER_ARGS)
+            _download_media(job_id, {**params, 'fallback_player': True})
         else:
             with JOBS_LOCK:
                 if JOBS.get(job_id, {}).get('status') != 'cancelled':
@@ -1649,11 +1699,13 @@ def phone_status():
 @app.route('/api/phone/devices/<action>', methods=['POST'])
 def phone_devices(action):
     data = request.get_json(silent=True) or {}
-    actions = {'approve': phone_service.approve, 'deny': phone_service.deny,
-               'remove': phone_service.remove_device}
-    if action not in actions:
+    device_id = str(data.get('id') or '')
+    if action == 'remove':
+        phone_service.remove_device(device_id)
+    elif action == 'rename':
+        phone_service.rename_device(device_id, data.get('name'))
+    else:
         abort(404)
-    actions[action](str(data.get('id') or ''))
     return jsonify({'success': True, **phone_service.status()})
 
 @app.route('/api/phone/enable', methods=['POST'])

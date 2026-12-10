@@ -21,9 +21,9 @@ running. It uses three free services, none of which needs an account:
 - [ntfy.sh](https://ntfy.sh/) passes the PC's current tunnel address to the phone, encrypted.
 - GitHub Pages hosts the phone page (the [docs](docs) folder), at <https://rubydown-app.github.io/>.
 
-The QR code alone is not enough: each new phone shows a four digit number and works only
-after you approve it on the PC, and it can ask only while the phone settings are open there.
-The same screen lists the connected phones and lets you disconnect one; **New code**
+The QR code alone is not enough: a new phone works only after you type into it the six digit
+code shown on the PC, and the code is accepted only while the phone settings are open there.
+The same screen lists the connected phones and lets you rename or disconnect them; **New code**
 disconnects all of them. Ad blocking DNS services may block `trycloudflare.com`; allow it
 if the app reports that your network blocks the connection.
 

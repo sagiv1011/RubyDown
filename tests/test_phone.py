@@ -51,11 +51,14 @@ class PhoneApiTests(unittest.TestCase):
 
     def connect(self, secret, name='Android'):
         self.service.open_pairing()
-        self.service.request_pairing(secret, name)
-        self.service.approve(self.service.pending[phone.device_hash(secret)]['id'])
+        self.assertEqual(self.service.connect_phone(secret, self.service.pair_code, name), 'approved')
 
-    def ask(self, secret, name='iPhone'):
-        return self.client.post('/api/pair', json={'name': name}, headers=self.auth(secret)).get_json()
+    def ask(self, secret, code=None, name='iPhone'):
+        body = {'name': name, **({'code': code} if code else {})}
+        return self.client.post('/api/pair', json=body, headers=self.auth(secret)).get_json()['status']
+
+    def wrong_code(self):
+        return f'{(int(self.service.pair_code) + 1) % 1000000:06d}'
 
     def download(self, secret=None, **data):
         data.setdefault('url', 'https://example.com/v')
@@ -76,50 +79,54 @@ class PhoneApiTests(unittest.TestCase):
         self.assertFalse(self.client.get('/api/ping', headers=stranger).get_json()['approved'])
         self.assertEqual(self.jobs, {})
 
-    def test_new_phones_can_ask_only_while_the_settings_are_open(self):
-        self.service.pairing_until = 0
-        self.assertEqual(self.ask('b' * 43)['status'], 'closed')
-        self.assertEqual(self.service.pending, {})
-
-    def test_a_phone_works_after_approval(self):
+    def test_the_code_works_only_while_the_settings_are_open(self):
         self.service.open_pairing()
-        answer = self.ask('b' * 43)
-        self.assertEqual(answer['status'], 'pending')
-        self.assertRegex(answer['code'], r'^\d{4}$')
-        self.assertEqual(self.ask('b' * 43)['code'], answer['code'])
+        code = self.service.pair_code
+        self.service.pairing_until = 0
+        self.assertEqual(self.ask('b' * 43, code), 'closed')
         self.assertEqual(self.download('b' * 43).status_code, 403)
+
+    def test_typing_the_code_connects_the_phone(self):
+        self.service.open_pairing()
+        self.assertEqual(self.ask('b' * 43), 'code_needed')
         self.service._settings['enabled'] = True
-        waiting = self.service.status()['pending']
-        self.assertEqual((waiting[0]['name'], waiting[0]['code']), ('iPhone', answer['code']))
-        self.assertTrue(self.service.approve(waiting[0]['id']))
-        self.assertEqual(self.ask('b' * 43)['status'], 'approved')
+        code = self.service.status()['pair_code']
+        self.assertRegex(code, r'^\d{6}$')
+        self.assertEqual(self.ask('b' * 43, self.wrong_code()), 'wrong')
+        self.assertEqual(self.download('b' * 43).status_code, 403)
+        self.assertEqual(self.ask('b' * 43, code), 'approved')
         self.assertEqual(self.download('b' * 43).status_code, 200)
         self.assertEqual([d['name'] for d in self.service.status()['devices']], ['Android', 'iPhone'])
         self.assertNotIn('hash', self.service.status()['devices'][0])
 
-    def test_a_refused_phone_stays_out(self):
+    def test_a_code_works_only_once(self):
         self.service.open_pairing()
-        self.ask('b' * 43)
-        self.service.deny(self.service.pending[phone.device_hash('b' * 43)]['id'])
-        self.assertEqual(self.ask('b' * 43)['status'], 'denied')
-        self.assertEqual(self.download('b' * 43).status_code, 403)
+        code = self.service.pair_code
+        self.assertEqual(self.ask('b' * 43, code), 'approved')
+        self.assertEqual(self.ask('c' * 43, code), 'wrong')
 
-    def test_limits_waiting_phones(self):
+    def test_guessing_the_code_is_stopped(self):
         self.service.open_pairing()
-        results = [self.ask(c * 43)['status'] for c in 'bcde']
-        self.assertEqual(results, ['pending'] * 3 + ['full'])
+        first = self.service.pair_code
+        results = [self.ask('b' * 43, self.wrong_code()) for _ in range(phone.MAX_CODE_TRIES)]
+        self.assertEqual(results, ['wrong'] * (phone.MAX_CODE_TRIES - 1) + ['wait'])
+        self.assertNotEqual(self.service.pair_code, first)
+        # even the right code has to wait, whichever phone sends it
+        self.assertEqual(self.ask('c' * 43, self.service.pair_code), 'wait')
+        self.service.paused_until = 0
+        self.assertEqual(self.ask('c' * 43, self.service.pair_code), 'approved')
 
-    def test_an_old_request_cannot_be_approved(self):
-        self.service.open_pairing()
-        self.ask('b' * 43)
-        waiting = self.service.pending[phone.device_hash('b' * 43)]
-        waiting['at'] -= phone.PENDING_SECONDS + 1
-        self.assertFalse(self.service.approve(waiting['id']))
+    def test_renaming_a_phone(self):
+        device_id = self.service._settings['devices'][0]['id']
+        self.service.rename_device(device_id, '  הטלפון של דנה \u202e ')
+        self.assertEqual(self.service._settings['devices'][0]['name'], 'הטלפון של דנה')
+        self.service.rename_device(device_id, '   ')
+        self.assertEqual(self.service._settings['devices'][0]['name'], 'הטלפון של דנה')
 
     def test_cleans_the_phone_name(self):
         self.service.open_pairing()
-        self.ask('b' * 43, name='x\u202e\n' + 'y' * 100)
-        self.assertEqual(self.service.pending[phone.device_hash('b' * 43)]['name'], 'x' + 'y' * 39)
+        self.ask('b' * 43, self.service.pair_code, name='x\u202e\n' + 'y' * 100)
+        self.assertEqual(self.service._settings['devices'][1]['name'], 'x' + 'y' * 39)
 
     def test_rejects_a_bad_phone_secret(self):
         self.service.open_pairing()
@@ -333,6 +340,7 @@ class PhoneApiTests(unittest.TestCase):
         before = self.service._settings['sign_key']
         self.service.new_code()
         self.assertNotEqual(self.service._settings['sign_key'], before)
+        self.assertEqual(self.service._settings['devices'], [])
 
     def test_signing_key_is_added_to_old_settings(self):
         settings = self.root / 'data' / 'phone.json'
@@ -343,11 +351,10 @@ class PhoneApiTests(unittest.TestCase):
         again = phone.PhoneService(self.root / 'data', self.root / 'bin', None, None, None, '1')
         self.assertEqual(first._settings['sign_key'], again._settings['sign_key'])
 
-    def test_a_removed_phone_does_not_ask_again_by_itself(self):
+    def test_a_removed_phone_needs_the_code_again(self):
         self.service.open_pairing()
         self.service.remove_device(self.service._settings['devices'][0]['id'])
-        self.assertEqual(self.ask(self.phone)['status'], 'denied')
-        self.assertEqual(self.service.pending, {})
+        self.assertEqual(self.ask(self.phone), 'code_needed')
 
     def test_rejects_a_damaged_tunnel_download(self):
         asset = {'name': phone.CLOUDFLARED_ASSET, 'digest': 'sha256:' + '0' * 64,

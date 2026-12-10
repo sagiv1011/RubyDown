@@ -10,6 +10,7 @@ import ctypes
 import functools
 import hashlib
 import http.server
+import json
 import os
 import shutil
 import subprocess
@@ -170,6 +171,64 @@ class ApiTests(unittest.TestCase):
         with mock.patch.dict(rd.CURRENT_CONFIG, {'default_download_dir': str(base)}):
             names = [f['name'] for f in self.client.get('/api/downloads/history').get_json()['files']]
         self.assertEqual(names, ['done.mp4'])
+
+
+class YouTubeLimitTests(unittest.TestCase):
+    """When YouTube asks for a sign-in after too many requests. No network."""
+    BOT = "ERROR: [youtube] x: Sign in to confirm you're not a bot."
+
+    def job(self, params):
+        with mock.patch.object(rd.threading, 'Thread'):
+            job_id = rd.create_job(params)
+        rd.run_download_job(job_id, params)
+        return rd.get_job(job_id)
+
+    def test_reads_the_video_id(self):
+        for url in ('https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://youtu.be/abcdefghijk?si=1',
+                    'https://m.youtube.com/shorts/abcdefghijk'):
+            self.assertEqual(rd.youtube_video_id(url), 'abcdefghijk', url)
+        for url in ('https://example.com/watch?v=abcdefghijk', 'https://notyoutube.com/watch?v=abcdefghijk',
+                    'https://www.youtube.com/watch?v=../../x', 'https://www.youtube.com/'):
+            self.assertIsNone(rd.youtube_video_id(url), url)
+
+    def test_a_refused_download_is_tried_once_with_other_players(self):
+        commands = []
+
+        def popen(cmd, **kwargs):
+            commands.append(cmd)
+            return mock.Mock(stdout=[self.BOT], returncode=1)
+
+        with mock.patch.object(rd.subprocess, 'Popen', side_effect=popen):
+            job = self.job({'url': 'https://youtu.be/abcdefghijk', 'media_type': 'video',
+                            'custom_dir': str(PROFILE)})
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn(rd.FALLBACK_PLAYER_ARGS[1], commands[0])
+        self.assertIn(rd.FALLBACK_PLAYER_ARGS[1], commands[1])
+        self.assertEqual(job['status'], 'error')
+        self.assertNotIn('Sign in', job['error'])  # a readable message
+
+    def test_saves_the_picture_even_when_yt_dlp_is_refused(self):
+        folder = PROFILE / 'thumbs'
+        folder.mkdir(exist_ok=True)
+        refused = mock.Mock(returncode=1, stdout='', stderr=self.BOT)
+        missing = mock.Mock(status_code=404)
+        found = mock.Mock(status_code=200, content=b'jpeg-bytes')
+        get_pictures = mock.patch.object(rd.requests, 'get', side_effect=[missing, found])
+        with mock.patch.object(rd.subprocess, 'run', return_value=refused), get_pictures as get:
+            job = self.job({'url': 'https://youtu.be/abcdefghijk', 'media_type': 'image',
+                            'custom_dir': str(folder), 'phone_compatible': True})
+        self.assertEqual(job['status'], 'completed', job['error'])
+        self.assertEqual((folder / job['filename']).read_bytes(), b'jpeg-bytes')
+        self.assertTrue(get.call_args[0][0].startswith('https://i.ytimg.com/vi/abcdefghijk/'))
+
+    def test_tells_the_phone_when_only_a_low_quality_is_offered(self):
+        info = {'title': 't', 'duration': 5, 'formats': [{'height': 360, 'width': 640, 'vcodec': 'avc1'}]}
+        refused = mock.Mock(returncode=1, stdout='', stderr=self.BOT)
+        answered = mock.Mock(returncode=0, stdout=json.dumps(info), stderr='')
+        with mock.patch.object(rd.subprocess, 'run', side_effect=[refused, answered]):
+            self.assertTrue(rd.inspect_for_phone('https://youtu.be/abcdefghijk')['limited'])
+        with mock.patch.object(rd.subprocess, 'run', return_value=answered):
+            self.assertFalse(rd.inspect_for_phone('https://youtu.be/abcdefghijk')['limited'])
 
 
 class UpdateTests(unittest.TestCase):

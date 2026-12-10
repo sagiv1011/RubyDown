@@ -372,8 +372,12 @@
                             <span data-i18n="phone_toggle">הפעל חיבור לטלפון</span>
                         </label>
                         <div id="phoneActive" style="display: none;">
-                            <div id="phonePending" aria-live="assertive"></div>
                             <p id="phoneState" class="phone-state" role="status"></p>
+                            <div id="phoneCodeBox" class="phone-request">
+                                <strong data-i18n="phone_code_title">הקלד בטלפון את הקוד:</strong>
+                                <div id="phoneCode" class="phone-code" dir="ltr"></div>
+                                <p id="phoneCodeWarning" class="phone-warning" hidden data-i18n="phone_code_warning">הוקלדו כמה קודים שגויים. אם זה לא אתה, ייתכן שהקישור דלף: לחץ "קוד חדש".</p>
+                            </div>
                             <div id="phoneQr" class="phone-qr" role="img" aria-label="QR"></div>
                             <div class="phone-devices">
                                 <h4 data-i18n="phone_devices_title">טלפונים מחוברים</h4>
@@ -388,8 +392,8 @@
                             <h4 data-i18n="phone_how_title">איך מתחברים (פעם אחת בלבד)</h4>
                             <ol>
                                 <li data-i18n="phone_step_scan">פתח את מצלמת הטלפון וסרוק את הקוד.</li>
-                                <li data-i18n="phone_step_approve">בטלפון יופיע מספר. ודא שאותו מספר מופיע כאן ולחץ "אשר".</li>
-                                <li data-i18n="phone_step_ios">באייפון (Safari): לחץ על כפתור השיתוף ובחר "הוסף למסך הבית". האפליקציה תבקש אישור פעם נוספת.</li>
+                                <li data-i18n="phone_step_approve">בטלפון, הקלד את הקוד בן 6 הספרות שמופיע כאן.</li>
+                                <li data-i18n="phone_step_ios">באייפון (Safari): לחץ על כפתור השיתוף ובחר "הוסף למסך הבית". האפליקציה תבקש את הקוד פעם נוספת.</li>
                                 <li data-i18n="phone_step_android">באנדרואיד (Chrome): לחץ על "התקן כאפליקציה", או על שלוש הנקודות ואז "התקנת אפליקציה".</li>
                                 <li data-i18n="phone_step_use">מעכשיו לוחצים על האייקון של RubyDown, מדביקים קישור ומורידים.</li>
                             </ol>
@@ -471,7 +475,7 @@
                     <label class="group-label" data-i18n="updates_label">עדכונים ותחזוקה:</label>
                     <div class="update-card">
                         <div class="update-info">
-                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.2.0') }}</strong>
+                            <strong><span data-i18n="current_version_prefix">גרסה נוכחית: v</span>{{ app_version | default('1.3.0') }}</strong>
                             <p data-i18n="updates_desc">בלחיצה על עדכון, המערכת תעדכן את מנועי ההורדה ותבדוק גרסאות חדשות ב-GitHub.</p>
                         </div>
                         <button id="updateAllBtn" class="btn btn-primary btn-sm">
@@ -501,9 +505,9 @@
             <div class="modal-body">
                 <p data-i18n="whats_new_updated">RubyDown עודכנה בהצלחה!</p>
                 <ul class="whats-new-list">
-                    <li data-i18n="whats_new_phone">חיבור לטלפון: הורדה ישירות לאנדרואיד או לאייפון, מכל מקום</li>
-                    <li data-i18n="whats_new_phone_features">בטלפון: איכות מקסימלית אוטומטית, הורדת תמונות וחיתוך קטעים</li>
-                    <li data-i18n="whats_new_phone_how">פותחים הגדרות ← "חיבור לטלפון", סורקים את הקוד ומאשרים את הטלפון</li>
+                    <li data-i18n="whats_new_phone">מחברים טלפון בהקלדת הקוד שמופיע במחשב</li>
+                    <li data-i18n="whats_new_phone_features">אפשר לתת שם לכל טלפון ולערוך אותו</li>
+                    <li data-i18n="whats_new_phone_how">תוקנו הורדות שנכשלו כשיוטיוב מגביל את החיבור</li>
                 </ul>
                 <button id="closeWhatsNewBtn" type="button" class="btn btn-primary" data-i18n="whats_new_ok">הבנתי</button>
             </div>

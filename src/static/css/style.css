@@ -1362,12 +1362,6 @@ html[dir="ltr"] .settings-hint i {
     color: var(--text-secondary);
     font-size: 13px;
 }
-#phonePending {
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
 .phone-request {
     border: 2px solid var(--accent-ruby);
     border-radius: var(--radius-md);
@@ -1377,6 +1371,22 @@ html[dir="ltr"] .settings-hint i {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+.phone-warning {
+    color: #fca5a5;
+    font-size: 13px;
+}
+.phone-rename {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+}
+.phone-rename input {
+    flex: 1;
+    min-width: 0;
+}
+#phoneCodeBox {
+    align-self: stretch;
 }
 .phone-code {
     font-size: 34px;
