@@ -104,7 +104,7 @@
         quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
         time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
-        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.'
+        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:'
     });
     Object.assign(TEXT.en, {
         install: 'Install as an app',
@@ -116,7 +116,7 @@
         quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
         time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
-        busy_check: 'Your computer is still checking another link. Try again in a moment.'
+        busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:'
     });
     Object.assign(TEXT.ru, {
         install: 'Установить как приложение',
@@ -128,7 +128,7 @@
         quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
         time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
-        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.'
+        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:'
     });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
@@ -346,6 +346,27 @@
         $('qualityBox').hidden = type === 'image';
         $('trimArea').hidden = type === 'image';
         warnAboutQuality();
+        showSize();
+    }
+
+    function formatSize(bytes) {
+        const mb = bytes / (1024 * 1024);
+        if (mb >= 1000) return (mb / 1024).toFixed(1) + ' GB';
+        return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + ' MB';
+    }
+
+    /* The computer estimates the size of each quality; a cut section is its share of the whole.
+       An older version on the computer sends no sizes, and then nothing is shown. */
+    function showSize() {
+        const info = checked && checked.info;
+        let bytes = info && mediaType !== 'image' && info.sizes ? info.sizes[$('quality').value] : 0;
+        if (bytes && info.duration && $('trimOn').checked) {
+            const start = parseTime($('startTime').value) || 0;
+            const end = Math.min(parseTime($('endTime').value) ?? info.duration, info.duration);
+            if (end > start) bytes *= (end - start) / info.duration;
+        }
+        $('size').textContent = bytes ? T.size + ' ' + formatSize(bytes) : '';
+        $('size').hidden = !bytes;
     }
 
     function warnAboutQuality() {
@@ -593,17 +614,19 @@
 
         forgetLink();
         document.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => chooseType(b.dataset.type)));
-        $('quality').addEventListener('change', warnAboutQuality);
+        $('quality').addEventListener('change', () => { warnAboutQuality(); showSize(); });
+        ['startTime', 'endTime'].forEach(id => $(id).addEventListener('input', showSize));
         $('url').addEventListener('input', forgetLink);
         // A pasted link is checked right away
         $('url').addEventListener('paste', () => setTimeout(checkLink));
         $('trimOn').addEventListener('change', () => {
             $('trimBox').hidden = !$('trimOn').checked;
             showPlayer(checked && checked.info.youtube_id);
+            showSize();
         });
         window.addEventListener('message', onPlayerMessage);
-        $('setStartBtn').addEventListener('click', () => { $('startTime').value = formatTime(playerTime); });
-        $('setEndBtn').addEventListener('click', () => { $('endTime').value = formatTime(playerTime); });
+        $('setStartBtn').addEventListener('click', () => { $('startTime').value = formatTime(playerTime); showSize(); });
+        $('setEndBtn').addEventListener('click', () => { $('endTime').value = formatTime(playerTime); showSize(); });
         $('playRangeBtn').addEventListener('click', () => {
             const start = parseTime($('startTime').value) || 0;
             const end = parseTime($('endTime').value);

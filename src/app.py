@@ -24,7 +24,7 @@ import requests
 import phone
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.5.2"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -1265,6 +1265,64 @@ def video_heights(info):
             heights.add(eff)
     return sorted(heights, reverse=True), has_video_stream
 
+# Typical bitrates (kbps) of the MP3 qualities the phone offers (VBR 0 and 2)
+PHONE_MP3_KBPS = {'mp3_320': 245, 'mp3_192': 190}
+
+def estimate_phone_sizes(info, heights):
+    """Estimated bytes for each quality the phone offers, keyed like its quality list.
+
+    Follows the choice yt-dlp makes with PHONE_YTDLP_ARGS. A quality whose size
+    the site does not tell is left out.
+    """
+    duration = info.get('duration') or 0
+    formats = info.get('formats') or []
+
+    def has(f, kind):
+        return f.get(kind) != 'none'
+
+    def size(f):
+        known = f.get('filesize') or f.get('filesize_approx')
+        return known or (f.get('tbr') or 0) * 125 * duration
+
+    def resolution(f):
+        return min(f.get('width') or f.get('height') or 0, f.get('height') or f.get('width') or 0)
+
+    video = [f for f in formats if has(f, 'vcodec') and resolution(f)]
+    video_only = [f for f in video if not has(f, 'acodec')]
+    audio_only = [f for f in formats if has(f, 'acodec') and not has(f, 'vcodec')]
+    audio = max(audio_only, default=None, key=lambda f: (
+        str(f.get('acodec')).startswith(('mp4a', 'aac')), f.get('abr') or f.get('tbr') or 0))
+
+    def best_video(candidates, limit):
+        # The same order of attempts as the -f option of the download
+        for side in ('height', 'width'):
+            fitting = [f for f in candidates if limit is None or (f.get(side) or limit + 1) <= limit]
+            if fitting:
+                # A streaming (m3u8) copy states its peak bitrate, and yt-dlp prefers the plain file
+                return max(fitting, key=lambda f: (
+                    resolution(f), str(f.get('vcodec')).startswith(('avc', 'h264')),
+                    'm3u8' not in str(f.get('protocol')), f.get('tbr') or 0))
+        return None
+
+    sizes = {}
+    for quality in [str(h) for h in heights] or ['best']:
+        limit = int(quality) if quality.isdigit() else None
+        picture = best_video(video_only, limit) if audio else None
+        if picture:
+            parts = [size(picture), size(audio)]
+        else:
+            whole = best_video(video, limit)
+            parts = [size(whole)] if whole else []
+        if parts and all(parts):
+            sizes[quality] = int(sum(parts))
+
+    for quality, kbps in PHONE_MP3_KBPS.items():
+        if duration:
+            sizes[quality] = int(kbps * 125 * duration)
+    if audio and size(audio):
+        sizes['m4a'] = int(size(audio))
+    return sizes
+
 def inspect_for_phone(url):
     """What the phone needs to know about a link. Raises ValueError with a readable message."""
     lang = CURRENT_CONFIG.get('language', 'he')
@@ -1297,6 +1355,7 @@ def inspect_for_phone(url):
         'thumbnail': normalize_url(info.get('thumbnail')),
         'youtube_id': info.get('id') if is_youtube else None,
         'heights': heights,
+        'sizes': estimate_phone_sizes(info, heights),
         'has_video': bool(has_video or info.get('duration')),
         # Only a low quality because YouTube is limiting us: the phone says so
         'limited': limited and max(heights, default=0) <= 480,
