@@ -208,7 +208,8 @@ def trim_settings(start, end):
 class PhoneService:
     """Owns the pairing key, the phone API server and the tunnel."""
 
-    def __init__(self, data_dir, bin_dir, start_job, get_job, cancel_job, app_version, inspect=None):
+    def __init__(self, data_dir, bin_dir, start_job, get_job, cancel_job, app_version, inspect=None,
+                 image_size=None):
         self.settings_file = Path(data_dir) / 'phone.json'
         self.bin_dir = Path(bin_dir)
         self.files_dir = Path(bin_dir).parent / 'phone-downloads'
@@ -217,6 +218,7 @@ class PhoneService:
         self.cancel_job = cancel_job
         self.app_version = app_version
         self.inspect = inspect
+        self.image_size = image_size
         self.checks = threading.BoundedSemaphore(MAX_PARALLEL_CHECKS)
 
         self.lock = threading.Lock()
@@ -662,6 +664,19 @@ class PhoneService:
             finally:
                 self.checks.release()
             return jsonify(success=True, info=info)
+
+        @api.post('/api/image-size')
+        def image_size():
+            _, url = read_request()
+            if not url:
+                return jsonify(success=False, code='bad_url'), 400
+            if not self.checks.acquire(blocking=False):
+                return jsonify(success=False, code='busy_check'), 429
+            try:
+                size = self.image_size(url)
+            finally:
+                self.checks.release()
+            return jsonify(success=True, size=size)
 
         @api.post('/api/download')
         def download():

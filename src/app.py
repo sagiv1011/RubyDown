@@ -24,7 +24,7 @@ import requests
 import phone
 
 APP_NAME = "RubyDown"
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.5.3"
 GITHUB_REPO = "sagiv1011/RubyDown"
 
 # Directories
@@ -1294,15 +1294,14 @@ def estimate_phone_sizes(info, heights):
         str(f.get('acodec')).startswith(('mp4a', 'aac')), f.get('abr') or f.get('tbr') or 0))
 
     def best_video(candidates, limit):
-        # The same order of attempts as the -f option of the download
-        for side in ('height', 'width'):
-            fitting = [f for f in candidates if limit is None or (f.get(side) or limit + 1) <= limit]
-            if fitting:
-                # A streaming (m3u8) copy states its peak bitrate, and yt-dlp prefers the plain file
-                return max(fitting, key=lambda f: (
-                    resolution(f), str(f.get('vcodec')).startswith(('avc', 'h264')),
-                    'm3u8' not in str(f.get('protocol')), f.get('tbr') or 0))
-        return None
+        # The order of -S res:<limit>: the largest up to the limit, else the smallest above it
+        def rank(f):
+            fits = limit is None or resolution(f) <= limit
+            # A streaming (m3u8) copy states its peak bitrate, and yt-dlp prefers the plain file
+            return (fits, resolution(f) if fits else -resolution(f),
+                    str(f.get('vcodec')).startswith(('avc', 'h264')),
+                    'm3u8' not in str(f.get('protocol')), f.get('tbr') or 0)
+        return max(candidates, default=None, key=rank)
 
     sizes = {}
     for quality in [str(h) for h in heights] or ['best']:
@@ -1322,6 +1321,49 @@ def estimate_phone_sizes(info, heights):
     if audio and size(audio):
         sizes['m4a'] = int(size(audio))
     return sizes
+
+# How "image" is downloaded: the video's cover picture, saved as PNG
+THUMBNAIL_ARGS = ['--write-thumbnail', '--skip-download', '--convert-thumbnails', 'png']
+
+def phone_image_size(info):
+    """Bytes of the picture the phone would get, or None.
+
+    No site tells the size of the PNG, so it is made once, from the details already fetched,
+    and measured.
+    """
+    if not info.get('thumbnail'):
+        return None
+    ffmpeg_tool = get_tool_path('ffmpeg')
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            details = Path(folder) / 'details.json'
+            details.write_text(json.dumps(info), encoding='utf-8')
+            cmd = [get_tool_path('yt-dlp'), '--load-info-json', str(details), *THUMBNAIL_ARGS,
+                   *PHONE_SITE_ARGS, '-o', str(Path(folder) / 'image').replace('%', '%%') + '.%(ext)s']
+            if os.path.isabs(ffmpeg_tool):
+                cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
+            subprocess.run(cmd, capture_output=True, timeout=20, creationflags=NO_WINDOW_FLAG)
+            picture = Path(folder) / 'image.png'
+            return picture.stat().st_size if picture.is_file() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+# Details of the last links a phone checked, so measuring the picture needs no second check
+PHONE_CHECKED = {}  # url -> details, newest last
+PHONE_CHECKED_LOCK = threading.Lock()
+
+def remember_checked_link(url, info):
+    with PHONE_CHECKED_LOCK:
+        PHONE_CHECKED.pop(url, None)
+        PHONE_CHECKED[url] = info
+        while len(PHONE_CHECKED) > 5:
+            del PHONE_CHECKED[next(iter(PHONE_CHECKED))]
+
+def image_size_for_phone(url):
+    """Asked only when "image" is chosen, because measuring takes a few seconds."""
+    with PHONE_CHECKED_LOCK:
+        info = PHONE_CHECKED.get(url)
+    return phone_image_size(info) if info else None
 
 def inspect_for_phone(url):
     """What the phone needs to know about a link. Raises ValueError with a readable message."""
@@ -1349,6 +1391,7 @@ def inspect_for_phone(url):
 
     heights, has_video = video_heights(info)
     is_youtube = 'youtube' in str(info.get('extractor', '')).lower()
+    remember_checked_link(url, info)
     return {
         'title': str(info.get('title') or ''),
         'duration': info.get('duration') or 0,
@@ -1497,9 +1540,7 @@ def _download_media(job_id, params):
             if os.path.isabs(ffmpeg_tool):
                 cmd.extend(['--ffmpeg-location', os.path.dirname(ffmpeg_tool)])
             cmd.extend([
-                '--write-thumbnail',
-                '--skip-download',
-                '--convert-thumbnails', 'png',
+                *THUMBNAIL_ARGS,
                 '-o', output_template,
                 '--no-playlist',
                 *(PHONE_SITE_ARGS if from_phone else []),
@@ -1595,11 +1636,10 @@ def _download_media(job_id, params):
             cmd.extend(['--audio-format', 'mp3', '--audio-quality', '0'])
     else:
         if quality and quality.isdigit():
-            h = int(quality)
-            cmd.extend(['-f', f"bestvideo[height<={h}]+bestaudio/bestvideo[width<={h}]+bestaudio/best[height<={h}]/best[width<={h}]/best"])
-        else:
-            cmd.extend(['-f', 'bestvideo+bestaudio/best'])
-        cmd.extend(['--merge-output-format', 'mp4'])
+            # "res" is the shorter side, so 1080 means the same for a vertical video. A filter on
+            # height would give a 1080x1920 video only its 480x854 copy. A later -S wins.
+            cmd.extend(['-S', f'res:{int(quality)}'])
+        cmd.extend(['-f', 'bestvideo+bestaudio/best', '--merge-output-format', 'mp4'])
 
     cmd.extend(['-o', output_template, '--', url])
 
@@ -1849,7 +1889,8 @@ def stream_preview():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 phone_service = phone.PhoneService(APPDATA_DIR, LOCALAPPDATA_DIR, create_job, get_job,
-                                   cancel_job, APP_VERSION, inspect_for_phone)
+                                   cancel_job, APP_VERSION, inspect_for_phone,
+                                   image_size_for_phone)
 
 @app.route('/api/phone/status', methods=['GET'])
 def phone_status():

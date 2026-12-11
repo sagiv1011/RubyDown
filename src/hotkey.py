@@ -65,8 +65,66 @@ def is_valid_url(text):
     t = text.strip()
     return bool(re.match(r'^(https?://|www\.)\S+', t, re.IGNORECASE))
 
+_memory_timer = None
+_memory_lock = threading.Lock()
+
+def release_memory_later(delay=3.0):
+    """Call when the window is hidden: after a moment, hands unused memory back to Windows."""
+    global _memory_timer
+    if os.name != 'nt':
+        return
+    if _memory_timer:
+        _memory_timer.cancel()
+    _memory_timer = threading.Timer(delay, _release_memory)
+    _memory_timer.daemon = True
+    _memory_timer.start()
+
+def _release_memory():
+    with _memory_lock:
+        # The window may have been opened while this call was waiting
+        if _memory_timer is not threading.current_thread():
+            return
+        _set_webview_memory(low=True)
+        try:
+            import ctypes
+            kernel = ctypes.WinDLL('kernel32')
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel.K32EmptyWorkingSet.argtypes = [ctypes.c_void_p]
+            kernel.K32EmptyWorkingSet(kernel.GetCurrentProcess())
+        except Exception as e:
+            print(f"Error releasing memory: {e}")
+
+def _restore_memory():
+    global _memory_timer
+    if not _memory_timer:
+        return
+    _memory_timer.cancel()
+    _memory_timer = None
+    with _memory_lock:
+        _set_webview_memory(low=False)
+
+def _set_webview_memory(low):
+    """Asks WebView2 (the browser that draws the window) to use less memory while hidden."""
+    if not GLOBAL_WINDOW:
+        return
+    try:
+        from webview.platforms.winforms import BrowserView
+        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel as Level
+        from System import Func, Type
+        form = BrowserView.instances[GLOBAL_WINDOW.uid]
+
+        def apply():
+            core = form.browser.webview.CoreWebView2
+            if core:
+                core.MemoryUsageTargetLevel = Level.Low if low else Level.Normal
+
+        form.Invoke(Func[Type](apply))  # WebView2 may only be touched from the window's thread
+    except Exception as e:
+        print(f"Error setting WebView2 memory level: {e}")
+
 def bring_window_to_front():
     """Restores, unhides and focuses the RubyDown application window."""
+    _restore_memory()
     if GLOBAL_WINDOW:
         try:
             GLOBAL_WINDOW.show()

@@ -104,7 +104,7 @@
         quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
         time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
-        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:'
+        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…'
     });
     Object.assign(TEXT.en, {
         install: 'Install as an app',
@@ -116,7 +116,7 @@
         quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
         time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
-        busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:'
+        busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…'
     });
     Object.assign(TEXT.ru, {
         install: 'Установить как приложение',
@@ -128,7 +128,7 @@
         quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
         time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
-        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:'
+        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…'
     });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
@@ -346,7 +346,25 @@
         $('qualityBox').hidden = type === 'image';
         $('trimArea').hidden = type === 'image';
         warnAboutQuality();
+        if (type === 'image') askImageSize();
         showSize();
+    }
+
+    /* Measuring the picture takes the computer a few seconds, so it is asked only when needed.
+       null means we are waiting for the answer. */
+    async function askImageSize() {
+        const link = checked;
+        if (!link || !link.info.sizes || 'image' in link.info.sizes) return;
+        const sizes = link.info.sizes;
+        sizes.image = null;
+        try {
+            const { data } = await api('/api/image-size', { url: link.url }, 40000);
+            if (!data.success) throw new Error('no size');
+            sizes.image = data.size || 0;
+        } catch {
+            delete sizes.image;     // asked again the next time "image" is pressed
+        }
+        if (link === checked) showSize();
     }
 
     function formatSize(bytes) {
@@ -359,14 +377,16 @@
        An older version on the computer sends no sizes, and then nothing is shown. */
     function showSize() {
         const info = checked && checked.info;
-        let bytes = info && mediaType !== 'image' && info.sizes ? info.sizes[$('quality').value] : 0;
-        if (bytes && info.duration && $('trimOn').checked) {
+        const image = mediaType === 'image';
+        let bytes = info && info.sizes ? info.sizes[image ? 'image' : $('quality').value] : 0;
+        if (bytes && !image && info.duration && $('trimOn').checked) {
             const start = parseTime($('startTime').value) || 0;
             const end = Math.min(parseTime($('endTime').value) ?? info.duration, info.duration);
             if (end > start) bytes *= (end - start) / info.duration;
         }
-        $('size').textContent = bytes ? T.size + ' ' + formatSize(bytes) : '';
-        $('size').hidden = !bytes;
+        const waiting = image && bytes === null;
+        $('size').textContent = waiting ? T.sizing : bytes ? T.size + ' ' + formatSize(bytes) : '';
+        $('size').hidden = !bytes && !waiting;
     }
 
     function warnAboutQuality() {

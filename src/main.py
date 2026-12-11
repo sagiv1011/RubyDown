@@ -113,16 +113,19 @@ def main():
                 # page from inside this event would hang the window
                 threading.Thread(target=window.evaluate_js, daemon=True, args=(
                     "document.getElementById('settingsModal').style.display = 'none'",)).start()
+                release_memory_later()
                 return False  # Prevents destroying window and keeps background listener alive
             return True  # Allows full exit if hotkey is disabled
             
         window.events.closing += on_closing
         
         # Register window and start global hotkey listener
-        from hotkey import set_global_window, hotkey_manager
+        from hotkey import set_global_window, hotkey_manager, release_memory_later
         from app import CURRENT_CONFIG
         set_global_window(window)
-        
+        if is_background:
+            release_memory_later(20.0)  # hidden from the start; give the page time to load
+
         hotkey_enabled = CURRENT_CONFIG.get('hotkey_enabled', True)
         hotkey_str = CURRENT_CONFIG.get('hotkey', 'Ctrl+Alt+R')
         hotkey_manager.start(enabled=hotkey_enabled, hotkey_str=hotkey_str)
