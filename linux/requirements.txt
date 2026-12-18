@@ -1,0 +1,1 @@
+# The Rust version needs no Python packages. The old updater installs this file, so it must exist.

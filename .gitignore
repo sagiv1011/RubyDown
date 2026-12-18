@@ -1,23 +1,16 @@
-# Installer build files and project notes (kept locally only)
-installer.iss
-Build_Installer.bat
-RubyDown.spec
-tools/
-PROJECT.md
-Start.bat
-tests/
-
-# Build output
-build/
+# Local toolchain and build output
+.toolchain/
+target/
 dist/
 Output/
 
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
+# Python version (kept in git history: tag v1.5.3) and local project notes
+legacy-python/
+PROJECT.md
+README-rust-dev.md
 
 # Local settings and secrets
 .env
 .claude/
+env.sh
+TESTING.he.md

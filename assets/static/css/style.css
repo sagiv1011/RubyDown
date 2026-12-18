@@ -1558,3 +1558,10 @@ html[dir="ltr"] .settings-hint i {
     align-items: center;
     gap: 8px;
 }
+
+
+/* Error messages can be selected and copied */
+#errorBanner, #errorMessage, #progressStatusText, #toastNotification, #toastNotification * {
+    user-select: text;
+    -webkit-user-select: text;
+}

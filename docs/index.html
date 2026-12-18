@@ -68,6 +68,10 @@
                     <button type="button" data-type="audio" data-t="audio"></button>
                     <button type="button" data-type="image" data-t="image"></button>
                 </div>
+                <div id="nameBox">
+                    <label for="fileName" data-t="file_name"></label>
+                    <input id="fileName" maxlength="100" dir="auto" autocomplete="off" autocapitalize="off">
+                </div>
                 <div id="qualityBox">
                     <label for="quality" data-t="quality"></label>
                     <select id="quality"></select>
@@ -101,12 +105,18 @@
             <progress id="jobBar" max="100" value="0"></progress>
             <p id="jobText"></p>
             <button id="cancelBtn" type="button" data-t="cancel"></button>
-            <a id="saveBtn" class="primary" hidden data-t="save"></a>
+            <a id="saveBtn" class="linkish" hidden data-t="save"></a>
             <div id="savedNote" class="note" hidden>
                 <h2 id="savedTitle"></h2>
                 <ol id="savedSteps"></ol>
             </div>
             <button id="againBtn" type="button" hidden data-t="again"></button>
+        </section>
+
+        <section id="history" class="card" hidden>
+            <h2 data-t="history_title"></h2>
+            <ul id="historyList" class="history"></ul>
+            <button id="clearHistoryBtn" type="button" data-t="history_clear"></button>
         </section>
 
         <button id="installBtn" type="button" class="primary" hidden data-t="install"></button>

@@ -164,11 +164,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await fetch('/api/select-folder', { method: 'POST' });
             const data = await res.json();
             if (data.success && data.selected_folder) {
-                await fetch('/api/config', {
+                // Offer to take the earlier downloads along
+                let moveOld = false;
+                try {
+                    const current = await (await fetch('/api/config')).json();
+                    const oldDir = current.config && current.config.default_download_dir;
+                    if (oldDir && oldDir.toLowerCase() !== data.selected_folder.toLowerCase()) {
+                        moveOld = confirm(t('move_old_downloads_q'));
+                    }
+                } catch (e) { /* ask nothing */ }
+                const saved = await (await fetch('/api/config', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ default_download_dir: data.selected_folder })
-                });
+                    body: JSON.stringify({ default_download_dir: data.selected_folder, move_old_downloads: moveOld })
+                })).json();
+                if (moveOld && saved.moved) showToast(t('move_old_downloads_done').replace('{n}', saved.moved));
                 loadAppConfig();
             }
         } catch (e) {
@@ -1390,3 +1400,15 @@ async function startDependencyInstallation() {
         if (progressBox) progressBox.style.display = 'none';
     }
 }
+
+
+// Rust version: the window is a plain browser window, so the hotkey and the tray leave their
+// message on the server and the open page picks it up (only while it is on screen).
+setInterval(async () => {
+    if (document.visibilityState !== 'visible') return;
+    try {
+        const data = await (await fetch('/api/pending-url')).json();
+        if (data && data.url) window.handleGlobalPasteUrl(data.url);
+    } catch (e) { /* the server is restarting */ }
+}, 1000);
+window.addEventListener('focus', () => { if (window.checkForUpdate) window.checkForUpdate(); });

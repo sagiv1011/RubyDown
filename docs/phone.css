@@ -100,3 +100,12 @@ ol { padding-inline-start: 22px; }
 li + li { margin-top: 6px; }
 
 summary { cursor: pointer; font-weight: 600; }
+
+.linkish { display: block; background: none; border: 0; color: var(--muted, #aaa); text-decoration: underline; font-size: 14px; padding: 8px 0; text-align: center; }
+.history { list-style: none; margin: 0; padding: 0; }
+.history li { border-top: 1px solid var(--line); padding: 10px 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.history li:first-child { border-top: 0; }
+.history .what { min-width: 0; flex: 1; }
+.history .what p { margin: 0; overflow-wrap: anywhere; }
+.history button { width: auto; padding: 6px 10px; font-size: 13px; flex: none; }
+#nameBox label { display: block; margin-bottom: 6px; }

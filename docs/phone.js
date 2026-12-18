@@ -10,9 +10,9 @@
             offline_title: 'לא הצלחנו להגיע למחשב', offline_text: 'ודא שהמחשב דלוק ומחובר לאינטרנט, ש-RubyDown פועל ושהחיבור לטלפון מופעל. אם יצרת במחשב קוד חדש, צריך לסרוק אותו מחדש.',
             replace_pairing: 'להתחבר למחשב אחר? אשר רק אם סרקת עכשיו קוד מהמחשב שלך.',
             retry: 'נסה שוב', url_label: 'קישור להורדה', paste: 'הדבק', video: 'וידאו', audio: 'מוזיקה', quality: 'איכות',
-            download: 'הורדה', cancel: 'ביטול', save: 'שמור בטלפון', again: 'הורדה נוספת',
+            download: 'הורדה', cancel: 'ביטול', save: 'ההורדה לא התחילה? לחץ כאן', again: 'הורדה נוספת',
             starting: 'המחשב מתחיל להוריד…', downloading: 'המחשב מוריד…', processing: 'המחשב מעבד את הקובץ…',
-            ready: 'מוכן. לחץ על "שמור בטלפון".', cancelled: 'ההורדה בוטלה.', failed: 'ההורדה נכשלה.',
+            ready: 'מוכן. הקובץ נשמר בטלפון.', cancelled: 'ההורדה בוטלה.', failed: 'ההורדה נכשלה.',
             bad_url: 'הקישור אינו תקין.', unsupported: 'לא ניתן להוריד את הקישור הזה מהטלפון. אפשר לנסות אותו בתוכנה במחשב.', busy: 'כבר רצות שתי הורדות. חכה שאחת תסתיים.', no_url: 'הדבק קודם קישור.',
             lost: 'החיבור למחשב נותק. מנסה שוב…', gone: 'ההורדה כבר לא קיימת במחשב. נסה להוריד שוב.',
             saved_ios_title: 'שמירה באייפון',
@@ -26,9 +26,9 @@
             offline_title: 'Could not reach your computer', offline_text: 'Check that the computer is on and online, RubyDown is running and phone access is turned on. If you created a new code on the computer, scan it again.',
             replace_pairing: 'Connect to a different computer? Confirm only if you just scanned a code from your own computer.',
             retry: 'Try again', url_label: 'Link to download', paste: 'Paste', video: 'Video', audio: 'Music', quality: 'Quality',
-            download: 'Download', cancel: 'Cancel', save: 'Save to phone', again: 'Download another',
+            download: 'Download', cancel: 'Cancel', save: 'Download did not start? Tap here', again: 'Download another',
             starting: 'Your computer is starting…', downloading: 'Your computer is downloading…', processing: 'Your computer is processing the file…',
-            ready: 'Ready. Press "Save to phone".', cancelled: 'Download cancelled.', failed: 'The download failed.',
+            ready: 'Ready. The file is being saved to your phone.', cancelled: 'Download cancelled.', failed: 'The download failed.',
             bad_url: 'This link is not valid.', unsupported: 'This link cannot be downloaded from the phone. Try it in the app on your computer.', busy: 'Two downloads are already running. Wait for one to finish.', no_url: 'Paste a link first.',
             lost: 'Lost the connection to your computer. Retrying…', gone: 'This download no longer exists on the computer. Download it again.',
             saved_ios_title: 'Saving on iPhone',
@@ -42,9 +42,9 @@
             offline_title: 'Не удалось связаться с компьютером', offline_text: 'Проверьте, что компьютер включён и в сети, RubyDown запущен, а доступ с телефона включён. Если на компьютере создан новый код, отсканируйте его заново.',
             replace_pairing: 'Подключиться к другому компьютеру? Подтвердите, только если вы сейчас отсканировали код со своего компьютера.',
             retry: 'Повторить', url_label: 'Ссылка для загрузки', paste: 'Вставить', video: 'Видео', audio: 'Музыка', quality: 'Качество',
-            download: 'Скачать', cancel: 'Отмена', save: 'Сохранить в телефон', again: 'Скачать ещё',
+            download: 'Скачать', cancel: 'Отмена', save: 'Загрузка не началась? Нажмите здесь', again: 'Скачать ещё',
             starting: 'Компьютер начинает загрузку…', downloading: 'Компьютер скачивает…', processing: 'Компьютер обрабатывает файл…',
-            ready: 'Готово. Нажмите «Сохранить в телефон».', cancelled: 'Загрузка отменена.', failed: 'Не удалось скачать.',
+            ready: 'Готово. Файл сохраняется в телефон.', cancelled: 'Загрузка отменена.', failed: 'Не удалось скачать.',
             bad_url: 'Неверная ссылка.', unsupported: 'Эту ссылку нельзя скачать с телефона. Попробуйте в программе на компьютере.', busy: 'Уже идут две загрузки. Дождитесь окончания одной.', no_url: 'Сначала вставьте ссылку.',
             lost: 'Связь с компьютером потеряна. Повтор…', gone: 'Этой загрузки на компьютере больше нет. Скачайте заново.',
             saved_ios_title: 'Сохранение на iPhone',
@@ -104,7 +104,7 @@
         quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
         time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
-        busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…'
+        file_name: 'שם הקובץ', history_title: 'הורדות אחרונות', history_clear: 'נקה היסטוריה', history_again: 'שוב', history_empty: '', busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…'
     });
     Object.assign(TEXT.en, {
         install: 'Install as an app',
@@ -116,7 +116,7 @@
         quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
         time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
-        busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…'
+        file_name: 'File name', history_title: 'Recent downloads', history_clear: 'Clear history', history_again: 'Again', history_empty: '', busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…'
     });
     Object.assign(TEXT.ru, {
         install: 'Установить как приложение',
@@ -128,7 +128,7 @@
         quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
         time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
-        busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…'
+        file_name: 'Имя файла', history_title: 'Недавние загрузки', history_clear: 'Очистить историю', history_again: 'Ещё раз', history_empty: '', busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…'
     });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
@@ -150,6 +150,7 @@
     let approvalNumber = 0;  // only the latest approval check may update the screen
     let computer = '';   // current tunnel address
     let mediaType = 'video';
+    let savedJob = null;
     let jobId = null;
     let pollTimer = null;
     let checked = null;      // the link whose details are on screen: { url, info }
@@ -225,12 +226,76 @@
         }
     }
 
+    /* Recent downloads: kept only on this phone. The files on the computer are temporary, so
+       an entry offers to download the link again, not the old file. */
+    const HISTORY_KEY = 'rubydown-history';
+    const HISTORY_MAX = 30;
+
+    function readHistory() {
+        try {
+            const list = JSON.parse(stored(HISTORY_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch { return []; }
+    }
+
+    function addHistory(entry) {
+        const list = readHistory().filter(item => item.id !== entry.id);
+        list.unshift(entry);
+        store(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
+    }
+
+    function renderHistory(visible) {
+        const list = readHistory();
+        $('history').hidden = !visible || list.length === 0;
+        const box = $('historyList');
+        box.replaceChildren();
+        for (const item of list) {
+            const row = document.createElement('li');
+            const what = document.createElement('div');
+            what.className = 'what';
+            const name = document.createElement('p');
+            name.className = 'file-name';
+            name.dir = 'auto';
+            name.textContent = item.name;
+            const meta = document.createElement('p');
+            meta.className = 'muted';
+            meta.dir = 'auto';
+            meta.textContent = [item.kind, new Date(item.time).toLocaleString(lang)].filter(Boolean).join(' · ');
+            what.append(name, meta);
+            row.append(what);
+            if (item.url) {
+                const again = document.createElement('button');
+                again.type = 'button';
+                again.textContent = T.history_again;
+                again.addEventListener('click', () => {
+                    $('url').value = item.url;
+                    window.scrollTo({ top: 0 });
+                    checkLink();
+                });
+                row.append(again);
+            }
+            box.append(row);
+        }
+    }
+
+    // Starts the download of the finished file: no button to press
+    function saveFile(address) {
+        const link = document.createElement('a');
+        link.href = address;
+        link.rel = 'noopener';
+        if (isIOS && standalone) link.target = '_blank';   // keeps a way back to the app
+        document.body.append(link);
+        link.click();
+        link.remove();
+    }
+
     function show(section) {
         $('notPaired').hidden = section !== 'notPaired';
         $('approval').hidden = section !== 'approval';
         $('offline').hidden = section !== 'offline';
         $('form').hidden = section !== 'form';
         $('job').hidden = section !== 'job';
+        renderHistory(section === 'form');
     }
 
     function setConnection(text, ok) {
@@ -454,6 +519,7 @@
 
     function forgetLink() {
         checked = null;
+        $('fileName').value = '';
         checkNumber++;
         player = null;
         playerTime = 0;
@@ -504,6 +570,7 @@
         $('thumb').hidden = !info.thumbnail;
         if (info.thumbnail) $('thumb').src = info.thumbnail;
         $('title').textContent = info.title;
+        $('fileName').value = info.title || '';
         $('length').textContent = info.duration ? formatTime(info.duration) : '';
         document.querySelector('[data-type="video"]').hidden = !info.has_video;
         document.querySelector('[data-type="audio"]').hidden = !info.has_video;
@@ -523,6 +590,8 @@
         if (!checked || checked.url !== typedUrl()) return checkLink();
         formError('');
         const request = { url: checked.url, media_type: mediaType, quality: $('quality').value };
+        const wantedName = $('fileName').value.trim();
+        if (wantedName) request.filename = wantedName;
         if (mediaType !== 'image' && $('trimOn').checked) {
             const start = parseTime($('startTime').value);
             const end = parseTime($('endTime').value);
@@ -539,6 +608,11 @@
             if (!data.success) return formError(T[data.code] || T.failed);
             jobId = data.job_id;
             store('rubydown-job', jobId);
+            const option = $('quality').selectedOptions[0];
+            store('rubydown-job-meta', JSON.stringify({
+                url: checked.url, name: wantedName || checked.info.title,
+                kind: [T[mediaType] || mediaType, mediaType === 'image' ? '' : (option ? option.textContent : '')].filter(Boolean).join(' ')
+            }));
             $('url').value = '';
             forgetLink();
             showJob();
@@ -600,6 +674,15 @@
             endJob(T.ready);
             $('saveBtn').href = computer + job.file;
             $('saveBtn').hidden = false;
+            $('savedNote').hidden = false;
+            if (savedJob !== current) {   // once per download, however often it is polled
+                savedJob = current;
+                const known = readHistory().some(item => item.id === current);   // the page was reopened
+                let meta = {};
+                try { meta = JSON.parse(stored('rubydown-job-meta') || '{}'); } catch { /* none */ }
+                addHistory({ id: current, time: Date.now(), name: job.filename || meta.name || '', kind: meta.kind || '', url: meta.url || '' });
+                if (!known) saveFile(computer + job.file);
+            }
         } else if (job.status === 'error') {
             endJob(T[job.code] || job.error || T.failed);
         } else if (job.status === 'cancelled') {
@@ -668,8 +751,8 @@
         });
         suggestName();
         $('againBtn').addEventListener('click', reset);
+        $('clearHistoryBtn').addEventListener('click', () => { store(HISTORY_KEY, null); renderHistory(true); });
         $('cancelBtn').addEventListener('click', () => api(`/api/jobs/${jobId}/cancel`, {}).then(poll, poll));
-        $('saveBtn').addEventListener('click', () => { $('savedNote').hidden = false; });
         $('pasteBtn').addEventListener('click', async () => {
             try {
                 $('url').value = await navigator.clipboard.readText();

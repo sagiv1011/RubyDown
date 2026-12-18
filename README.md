@@ -1,6 +1,6 @@
 # RubyDown
 
-A Windows desktop media downloader and precision trimmer, built on
+A Windows and Linux desktop media downloader and precision trimmer, built on
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/).
 
 - Video (MP4) in any available resolution, audio only (MP3, WAV, FLAC, M4A), or the thumbnail image
@@ -29,38 +29,33 @@ if the app reports that your network blocks the connection.
 
 ## Download
 
-**[Download RubyDown-Setup.exe](https://github.com/sagiv1011/RubyDown/releases/latest/download/RubyDown-Setup.exe)**
-(all versions are on the [releases page](https://github.com/sagiv1011/RubyDown/releases))
+**Windows:** [RubyDown.exe](https://github.com/sagiv1011/RubyDown/releases/latest/download/RubyDown.exe)
+(all versions are on the [releases page](https://github.com/sagiv1011/RubyDown/releases)).
+Run it once: it copies itself to `%LOCALAPPDATA%\RubyDown`, adds a Start menu shortcut and starts.
+Updates come from inside the app and replace that one file. `RubyDown.exe --uninstall` removes it.
 
-The installer is not code-signed, so Windows SmartScreen may ask you to confirm:
+**Linux:** [RubyDown-linux.zip](https://github.com/sagiv1011/RubyDown/releases/latest/download/RubyDown-linux.zip),
+unzip it and run `./install.sh`. Not there yet on Linux: the tray icon and the global hotkey.
+
+The program is not code-signed, so Windows SmartScreen may ask you to confirm:
 choose **More info**, then **Run anyway**.
 
-## Run from source
+From version 2.0.0 RubyDown is written in Rust (one program of about 5 MB, no Python, no installer).
+The Python version (up to 1.5.3) is in the history of this repository (tag `v1.5.3`); its users
+are offered 2.0.0 as a normal update and keep their settings and phone pairing.
 
-Requires Windows, Python 3.12 and the Microsoft Edge WebView2 runtime.
-Missing copies of yt-dlp and FFmpeg are installed by the app on first start.
+## Build from source
 
-```powershell
-pip install -r requirements.txt
+Needs [Rust](https://rustup.rs). `yt-dlp`, `ffmpeg` and `cloudflared` are fetched by the app when missing.
+
+```
+cargo test
+cargo build --release
 ```
 
-```powershell
-python src\main.py
-```
-
-Add `--browser` to use your default browser instead of the app window.
-
-## Linux (early version)
-
-For Ubuntu, Debian and Linux Mint. From the project folder:
-
-```bash
-bash linux/install.sh
-```
-
-Updates install from inside the app (Settings).
-
-Not there yet on Linux: the tray icon, the global hotkey and start with the computer. Closing the window quits the app, so phone access works only while the window is open.
+The result is `target/release/rubydown` (`rubydown.exe` on Windows). The screen is the HTML in `assets/`,
+served by a small local web server (port 5001, `RUBYDOWN_PORT` changes it); the window is an Edge
+or Chrome app window. Linux package: `linux/build.sh`. Flags: `--background`, `--browser`.
 
 ## Responsible use
 
