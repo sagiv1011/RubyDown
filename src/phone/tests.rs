@@ -401,7 +401,7 @@ fn api_needs_the_key() {
 #[test]
 fn desktop_routes_do_not_exist_here() {
     let t = T::new();
-    for path in ["/", "/api/config", "/api/exit-app", "/api/open-folder", "/static/js/app.js"] {
+    for path in ["/", "/api/config", "/api/exit-app", "/api/open-folder", "/api/open-file", "/static/js/app.js"] {
         assert_eq!(t.get(path, t.auth(None)).status, 404, "{path}");
     }
 }
@@ -992,6 +992,7 @@ fn serves_over_a_real_socket() {
         let listener = tokio::net::TcpListener::from_std(listener).unwrap();
         let _ = axum::serve(listener, router).await;
     });
+    crate::engines::ensure_tls(); // the tests run in any order
     let client = reqwest::blocking::Client::new();
     let token = t.svc.api_token();
     let url = format!("http://127.0.0.1:{port}/api/ping");

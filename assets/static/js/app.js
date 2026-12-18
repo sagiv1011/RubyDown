@@ -39,7 +39,8 @@ function parseTimeToSeconds(timeStr) {
     const cleanStr = timeStr.trim();
     if (!isNaN(cleanStr)) return Math.max(0, parseFloat(cleanStr));
     
-    const parts = cleanStr.replace(/\./g, ':').split(':').map(p => p.trim());
+    // With colons a dot is the decimal point of the seconds; with dots only they separate
+    const parts = (cleanStr.includes(':') ? cleanStr : cleanStr.replace(/\./g, ':')).split(':').map(p => p.trim());
     if (parts.length === 4) {
         const h = parseInt(parts[0], 10) || 0;
         const m = parseInt(parts[1], 10) || 0;
@@ -49,20 +50,14 @@ function parseTimeToSeconds(timeStr) {
         const ms = (parseFloat(msStr) || 0) / (isMs3 ? 1000 : 100);
         return Math.max(0, h * 3600 + m * 60 + s + ms);
     } else if (parts.length === 3) {
-        const p0 = parseInt(parts[0], 10) || 0;
-        const p1 = parseInt(parts[1], 10) || 0;
-        const p2Str = parts[2];
-        if (p2Str.length >= 2 && p0 < 60) {
-            const ms = (parseFloat(p2Str) || 0) / (p2Str.length >= 3 ? 1000 : 100);
-            return Math.max(0, p0 * 60 + p1 + ms);
-        } else {
-            return Math.max(0, p0 * 3600 + p1 * 60 + (parseFloat(p2Str) || 0));
-        }
+        // hours:minutes:seconds
+        const h = parseInt(parts[0], 10) || 0;
+        const m = parseInt(parts[1], 10) || 0;
+        return Math.max(0, h * 3600 + m * 60 + (parseFloat(parts[2]) || 0));
     } else if (parts.length === 2) {
-        const s = parseInt(parts[0], 10) || 0;
-        const msStr = parts[1];
-        const ms = (parseFloat(msStr) || 0) / (msStr.length >= 3 ? 1000 : 100);
-        return Math.max(0, s + ms);
+        // minutes:seconds
+        const m = parseInt(parts[0], 10) || 0;
+        return Math.max(0, m * 60 + (parseFloat(parts[1]) || 0));
     }
     return 0;
 }
@@ -142,6 +137,13 @@ document.addEventListener('DOMContentLoaded', () => {
     openFolderBtn.addEventListener('click', () => openFolder(null, null));
     document.getElementById('openFolderFromModalBtn').addEventListener('click', () => {
         openFolder(lastDownloadedFilename, lastDownloadedFolder);
+    });
+    document.getElementById('playFileBtn').addEventListener('click', () => {
+        fetch('/api/open-file', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: lastDownloadedFilename, folder: lastDownloadedFolder })
+        }).catch(e => console.error('Error opening file:', e));
     });
     refreshHistoryBtn.addEventListener('click', loadHistory);
 

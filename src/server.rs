@@ -361,6 +361,55 @@ async fn open_folder(State(app): State<Shared>, body: Bytes) -> Reply {
     .unwrap_or_else(|| fail(500, "internal error"))
 }
 
+/// File types the "play" button may open. Anything else (programs, scripts) never is.
+const PLAYABLE: [&str; 16] = [
+    "mp4", "mkv", "webm", "mov", "avi", "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "jpg", "jpeg", "png", "webp",
+];
+
+/// The downloaded file to open: only the bare file name counts, it must be a media file that exists
+/// in the given download folder (or the default one).
+pub fn playable_file(default_dir: &str, folder: &str, filename: &str) -> Option<PathBuf> {
+    let name = std::path::Path::new(filename.trim().trim_matches(|c| c == '"' || c == '\''))
+        .file_name()?
+        .to_string_lossy()
+        .to_string();
+    let ext = std::path::Path::new(&name).extension()?.to_string_lossy().to_lowercase();
+    if !PLAYABLE.contains(&ext.as_str()) {
+        return None;
+    }
+    let dir = normpath(if !folder.is_empty() && std::path::Path::new(folder).is_dir() { folder } else { default_dir });
+    let file = PathBuf::from(dir).join(name);
+    file.is_file().then_some(file)
+}
+
+async fn open_file(State(app): State<Shared>, body: Bytes) -> Reply {
+    let data = json_body(&body);
+    blocking(move || {
+        let default = app.cfg().default_download_dir;
+        let Some(file) = playable_file(&default, &text(&data, "folder"), &text(&data, "filename")) else {
+            return fail(404, "File not found");
+        };
+        #[cfg(windows)]
+        let result = {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = crate::engines::command("explorer.exe");
+            cmd.raw_arg(format!("\"{}\"", file.display()));
+            cmd.spawn().map(|_| ())
+        };
+        #[cfg(not(windows))]
+        let result = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" })
+            .arg(&file)
+            .spawn()
+            .map(|_| ());
+        match result {
+            Ok(()) => ok(json!({"success": true})),
+            Err(e) => fail(500, e.to_string()),
+        }
+    })
+    .await
+    .unwrap_or_else(|| fail(500, "internal error"))
+}
+
 fn walk(dir: &std::path::Path, out: &mut Vec<(std::time::SystemTime, PathBuf, u64)>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -478,6 +527,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/progress/{id}", get(progress))
         .route("/api/cancel-download", post(cancel_download))
         .route("/api/open-folder", post(open_folder))
+        .route("/api/open-file", post(open_file))
         .route("/api/downloads/history", get(history))
         .route("/api/phone/status", get(phone_status))
         .route("/api/phone/devices/{action}", post(phone_devices))

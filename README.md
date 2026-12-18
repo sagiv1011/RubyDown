@@ -4,9 +4,10 @@ A Windows and Linux desktop media downloader and precision trimmer, built on
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/).
 
 - Video (MP4) in any available resolution, audio only (MP3, WAV, FLAC, M4A), or the thumbnail image
-- Trim a section by time before downloading
+- Trim a section by time before downloading (`1:30` means 1 minute 30 seconds)
 - Global hotkey (Ctrl+Alt+R) that opens the app and pastes the copied link
 - Tray icon, optional start with Windows
+- A **Play** button after a download; yt-dlp and FFmpeg that the app downloaded are kept up to date quietly in the background
 - Interface in Hebrew, English and Russian
 - Phone access: scan a QR code once and download to your Android or iPhone, using your own PC
 
@@ -40,9 +41,9 @@ unzip it and run `./install.sh`. Not there yet on Linux: the tray icon and the g
 The program is not code-signed, so Windows SmartScreen may ask you to confirm:
 choose **More info**, then **Run anyway**.
 
-From version 2.0.0 RubyDown is written in Rust (one program of about 5 MB, no Python, no installer).
+From version 2.0 RubyDown is written in Rust (one program of about 5 MB, no Python, no installer).
 The Python version (up to 1.5.3) is in the history of this repository (tag `v1.5.3`); its users
-are offered 2.0.0 as a normal update and keep their settings and phone pairing.
+are offered 2.0 as a normal update and keep their settings and phone pairing.
 
 ## Build from source
 

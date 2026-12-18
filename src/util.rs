@@ -53,7 +53,8 @@ fn frac(text: &str) -> Option<f64> {
     Some(value / if text.len() >= 3 { 1000.0 } else { 100.0 })
 }
 
-/// Parses "90", "01:30", "1:02:03" or "HH:MM:SS:MS" into seconds. Err for text that is not a time.
+/// Parses "90", "1:30" (minutes:seconds), "1:02:03" (hours:minutes:seconds), "1:30.5" or the
+/// screen's own "HH:MM:SS:MS" into seconds. Err for text that is not a time.
 pub fn parse_time_to_seconds(input: &str) -> Result<Option<f64>, ()> {
     let clean = input.trim();
     if clean.is_empty() {
@@ -64,26 +65,15 @@ pub fn parse_time_to_seconds(input: &str) -> Result<Option<f64>, ()> {
             return Ok(Some(v.max(0.0)));
         }
     }
-    let replaced = clean.replace('.', ":");
+    // With colons a dot is a decimal point of the seconds; with dots only ("00.01.30.50") they separate
+    let replaced = if clean.contains(':') { clean.to_string() } else { clean.replace('.', ":") };
     let parts: Vec<&str> = replaced.split(':').map(str::trim).filter(|p| !p.is_empty()).collect();
     let int = |s: &str| s.parse::<u64>().map_err(|_| ());
     let float = |s: &str| s.parse::<f64>().map_err(|_| ());
     let seconds = match parts.as_slice() {
         [h, m, s, ms] => int(h)? as f64 * 3600.0 + int(m)? as f64 * 60.0 + int(s)? as f64 + frac(ms).ok_or(())?,
-        [p0, p1, p2] => {
-            if (p2.len() == 2 || p2.len() == 3) && int(p0)? < 60 {
-                int(p0)? as f64 * 60.0 + int(p1)? as f64 + frac(p2).ok_or(())?
-            } else {
-                int(p0)? as f64 * 3600.0 + int(p1)? as f64 * 60.0 + float(p2)?
-            }
-        }
-        [p0, p1] => {
-            if p1.len() == 2 || p1.len() == 3 {
-                int(p0)? as f64 + frac(p1).ok_or(())?
-            } else {
-                int(p0)? as f64 * 60.0 + float(p1)?
-            }
-        }
+        [h, m, s] => int(h)? as f64 * 3600.0 + int(m)? as f64 * 60.0 + float(s)?,
+        [m, s] => int(m)? as f64 * 60.0 + float(s)?,
         [p0] => float(p0)?,
         _ => return Ok(None),
     };
@@ -315,11 +305,15 @@ mod tests {
         assert_eq!(parse_time_to_seconds("").unwrap(), None);
         assert_eq!(parse_time_to_seconds("90").unwrap(), Some(90.0));
         // the Python version reads MM:SS:CC when the first part is under 60 (kept for parity)
-        assert_eq!(parse_time_to_seconds("01:30:00").unwrap(), Some(90.0));
+        assert_eq!(parse_time_to_seconds("01:30:00").unwrap(), Some(5400.0));
         assert_eq!(parse_time_to_seconds("2:00:00:00").unwrap(), Some(7200.0));
         assert_eq!(parse_time_to_seconds("00:01:30:50").unwrap(), Some(90.5));
-        assert_eq!(parse_time_to_seconds("1:30").unwrap(), Some(1.3));
-        assert_eq!(parse_time_to_seconds("1:02:03").unwrap(), Some(62.03));
+        assert_eq!(parse_time_to_seconds("1:30").unwrap(), Some(90.0));
+        assert_eq!(parse_time_to_seconds("01:30").unwrap(), Some(90.0));
+        assert_eq!(parse_time_to_seconds("0:05").unwrap(), Some(5.0));
+        assert_eq!(parse_time_to_seconds("1:30.5").unwrap(), Some(90.5));
+        assert_eq!(parse_time_to_seconds("1:02:03").unwrap(), Some(3723.0));
+        assert_eq!(parse_time_to_seconds("00.01.30.50").unwrap(), Some(90.5));
         assert_eq!(parse_time_to_seconds("00:00:10:500").unwrap(), Some(10.5));
         assert!(parse_time_to_seconds("abc").is_err());
         assert_eq!(parse_time_to_seconds("-5").unwrap(), Some(0.0));

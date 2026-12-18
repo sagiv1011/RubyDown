@@ -208,6 +208,26 @@ pub fn download_with_progress(url: &str, dest: &Path, start: u32, end: u32, step
     std::fs::rename(&temp, dest).map_err(|e| e.to_string())
 }
 
+/// Downloads `url` to `dest` without touching the progress the screen shows (background updates).
+pub fn download_quiet(url: &str, dest: &Path) -> Result<(), String> {
+    let mut resp = http_client()
+        .get(url)
+        .timeout(Duration::from_secs(60 * 30))
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?;
+    let temp = dest.with_extension("tmp");
+    let result = std::fs::File::create(&temp)
+        .map_err(|e| e.to_string())
+        .and_then(|mut f| resp.copy_to(&mut f).map(|_| ()).map_err(|e| e.to_string()));
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e);
+    }
+    let _ = std::fs::remove_file(dest);
+    std::fs::rename(&temp, dest).map_err(|e| e.to_string())
+}
+
 fn winget_install(id: &str) -> bool {
     if !cfg!(windows) {
         return false;

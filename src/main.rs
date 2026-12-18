@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod autoupdate;
 mod config;
 mod engines;
 mod host;
@@ -96,6 +97,7 @@ fn main() {
     }
 
     app.watch_for_updates();
+    app.watch_engines();
     ui::run(app, url, background);
 }
 

@@ -316,3 +316,19 @@ fn serve_file(mut stream: std::net::TcpStream, root: &std::path::Path) {
         }
     }
 }
+
+#[test]
+fn the_play_button_opens_only_media_files_of_the_download_folder() {
+    use crate::server::playable_file;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().to_string_lossy().to_string();
+    std::fs::write(dir.path().join("clip.MP4"), "x").unwrap();
+    std::fs::write(dir.path().join("run.exe"), "x").unwrap();
+    assert!(playable_file(&folder, "", "clip.MP4").is_some());
+    assert!(playable_file("", &folder, "clip.MP4").is_some());
+    assert!(playable_file(&folder, "", "run.exe").is_none(), "programs are never opened");
+    assert!(playable_file(&folder, "", "missing.mp4").is_none());
+    assert!(playable_file(&folder, "", "").is_none());
+    // a path in the name is cut down to the bare file name, so it cannot leave the folder
+    assert!(playable_file(&folder, "", "../../clip.MP4").is_some_and(|p| p.starts_with(dir.path())));
+}
