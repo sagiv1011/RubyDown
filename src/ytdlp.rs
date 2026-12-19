@@ -471,8 +471,13 @@ fn parse_search_results(stdout: &str) -> Vec<Value> {
         .collect()
 }
 
+/// Results per page, and the furthest page that may be asked for.
+pub const SEARCH_PAGE: usize = 8;
+pub const SEARCH_MAX_OFFSET: usize = 40;
+
 /// Text that is not a link is searched on YouTube. Err carries a readable message.
-pub fn search_youtube(query: &str, lang: &str) -> Result<Vec<Value>, String> {
+/// `offset` results are skipped, so a second call fetches the next page.
+pub fn search_youtube(query: &str, offset: usize, lang: &str) -> Result<Vec<Value>, String> {
     let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
     if query.is_empty() {
         return Err(friendly_error("", lang));
@@ -481,7 +486,11 @@ pub fn search_youtube(query: &str, lang: &str) -> Result<Vec<Value>, String> {
         return Err(friendly_error("yt-dlp missing", lang));
     }
     let mut cmd = command(tool_path("yt-dlp"));
-    cmd.args(["--flat-playlist", "--dump-single-json", "--no-warnings", "--"]).arg(format!("ytsearch8:{query}"));
+    let end = offset + SEARCH_PAGE;
+    cmd.args(["--flat-playlist", "--dump-single-json", "--no-warnings", "--playlist-items"])
+        .arg(format!("{}-{end}", offset + 1))
+        .arg("--")
+        .arg(format!("ytsearch{end}:{query}"));
     match run_with_timeout(cmd, Duration::from_secs(25)) {
         Ok(o) if o.status_ok => Ok(parse_search_results(&o.stdout)),
         Ok(o) => Err(friendly_error(o.stderr.trim(), lang)),
@@ -491,13 +500,17 @@ pub fn search_youtube(query: &str, lang: &str) -> Result<Vec<Value>, String> {
 }
 
 /// POST /api/search for the PC screen. Returns (HTTP status, JSON body).
-pub fn search_pc(query: &str, lang: &str) -> (u16, Value) {
+pub fn search_pc(query: &str, offset: u64, lang: &str) -> (u16, Value) {
     let query: String = query.trim().chars().take(100).collect();
     if query.is_empty() {
         return error_reply(400, "אנא הזן כתובת URL תקינה");
     }
-    match search_youtube(&query, lang) {
-        Ok(results) => (200, json!({"success": true, "results": results})),
+    let offset = (offset as usize).min(SEARCH_MAX_OFFSET);
+    match search_youtube(&query, offset, lang) {
+        Ok(results) => {
+            let more = results.len() >= SEARCH_PAGE && offset < SEARCH_MAX_OFFSET;
+            (200, json!({"success": true, "results": results, "more": more}))
+        }
         Err(message) => error_reply(502, message),
     }
 }

@@ -131,7 +131,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    inspectBtn.addEventListener('click', inspectUrl);
+    inspectBtn.addEventListener('click', () => inspectUrl());
+    document.getElementById('backToResults').addEventListener('click', () => {
+        document.getElementById('mediaDetailsCard').style.display = 'none';
+        hideError();
+        if (searchState) {
+            urlInput.value = searchState.query;
+            clearBtn.style.display = 'inline-flex';
+            showSearchResults();
+        }
+    });
 
     // Open Folder
     openFolderBtn.addEventListener('click', () => openFolder(null, null));
@@ -611,14 +620,21 @@ function formatResultLength(seconds) {
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-function showSearchResults(list) {
+// The YouTube search on screen: { query, items, more }. The list stays after a result is chosen.
+let searchState = null;
+
+function dropSearch() {
+    searchState = null;
+    document.getElementById('searchResults').replaceChildren();
+    document.getElementById('searchResults').style.display = 'none';
+    document.getElementById('backToResults').style.display = 'none';
+}
+
+function showSearchResults() {
     const box = document.getElementById('searchResults');
     box.replaceChildren();
-    if (!list.length) {
-        showError(t('search_none'));
-        return;
-    }
-    for (const item of list) {
+    document.getElementById('backToResults').style.display = 'none';
+    for (const item of searchState.items) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'search-result';
@@ -642,21 +658,32 @@ function showSearchResults(list) {
             const input = document.getElementById('urlInput');
             input.value = item.url;
             input.dispatchEvent(new Event('input'));
-            inspectUrl();
+            inspectUrl(true);
         });
         box.append(row);
+    }
+    if (searchState.more) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'btn btn-secondary';
+        more.textContent = t('search_more');
+        more.addEventListener('click', () => searchYoutube(searchState.query, true));
+        box.append(more);
     }
     box.style.display = 'flex';
 }
 
-async function searchYoutube(query) {
+// A new search, or with more = true the next results of the one on screen
+async function searchYoutube(query, more) {
+    const offset = more ? searchState.items.length : 0;
+    hideError();
     document.getElementById('loadingText').textContent = t('search_loading');
     showLoading(true);
     try {
         const response = await fetch('/api/search', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query })
+            body: JSON.stringify({ query, offset })
         });
         const data = await response.json();
         showLoading(false);
@@ -664,7 +691,16 @@ async function searchYoutube(query) {
             showError(data.error || t('error_default'));
             return;
         }
-        showSearchResults(data.results || []);
+        const items = data.results || [];
+        if (!more) searchState = { query, items: [], more: false };
+        const known = new Set(searchState.items.map(item => item.id));
+        searchState.items.push(...items.filter(item => !known.has(item.id)));
+        searchState.more = Boolean(data.more) && items.length > 0;
+        if (!searchState.items.length) {
+            showError(t('search_none'));
+            return;
+        }
+        showSearchResults();
     } catch (err) {
         showLoading(false);
         showError('שגיאת תקשורת עם השרת: ' + err.message);
@@ -672,7 +708,7 @@ async function searchYoutube(query) {
 }
 
 // Inspect URL
-async function inspectUrl() {
+async function inspectUrl(fromSearch) {
     const urlInput = document.getElementById('urlInput');
     const url = urlInput.value.trim();
     if (!url) {
@@ -681,11 +717,16 @@ async function inspectUrl() {
     }
 
     hideError();
-    document.getElementById('searchResults').style.display = 'none';
     document.getElementById('mediaDetailsCard').style.display = 'none';
     document.getElementById('progressModal').style.display = 'none';
+    if (fromSearch === true) {
+        document.getElementById('searchResults').style.display = 'none';
+        document.getElementById('backToResults').style.display = 'inline-flex';
+    } else {
+        dropSearch();
+    }
     if (!looksLikeLink(url)) {
-        return searchYoutube(url);
+        return searchYoutube(url, false);
     }
     document.getElementById('loadingText').textContent = t('loading_text');
     showLoading(true);

@@ -271,9 +271,11 @@ async fn inspect(State(app): State<Shared>, body: Bytes) -> Reply {
 }
 
 async fn search(State(app): State<Shared>, body: Bytes) -> Reply {
-    let query = text(&json_body(&body), "query");
+    let data = json_body(&body);
+    let query = text(&data, "query");
+    let offset = data.get("offset").and_then(Value::as_u64).unwrap_or(0);
     blocking(move || {
-        let (status, body) = crate::ytdlp::search_pc(&query, &app.lang());
+        let (status, body) = crate::ytdlp::search_pc(&query, offset, &app.lang());
         reply(status, body)
     })
     .await

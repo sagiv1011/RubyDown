@@ -110,6 +110,7 @@ summary { cursor: pointer; font-weight: 600; }
 .history button { width: auto; padding: 6px 10px; font-size: 13px; flex: none; }
 #nameBox label { display: block; margin-bottom: 6px; }
 
+#resultsBox { display: flex; flex-direction: column; gap: 8px; }
 .results { list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .result { display: flex; gap: 12px; align-items: center; width: 100%; text-align: start; padding: 8px; }
 .result img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--surface); flex: none; }

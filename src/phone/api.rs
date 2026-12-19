@@ -309,13 +309,20 @@ async fn search(State(svc): State<Svc>, headers: HeaderMap, body: Bytes) -> Resp
         let Some(_slot) = CheckSlot::acquire(&svc) else {
             return fail(StatusCode::TOO_MANY_REQUESTS, "busy_check");
         };
-        match svc.host.search(&query) {
-            Ok(results) => reply(StatusCode::OK, json!({"success": true, "results": results})),
+        let offset = (data.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize).min(SEARCH_MAX_OFFSET);
+        match svc.host.search(&query, offset) {
+            Ok(results) => {
+                let more = results.len() >= SEARCH_PAGE && offset < SEARCH_MAX_OFFSET;
+                reply(StatusCode::OK, json!({"success": true, "results": results, "more": more}))
+            }
             Err(message) => reply(StatusCode::BAD_GATEWAY, json!({"success": false, "code": "failed", "error": message})),
         }
     })
     .await
 }
+
+const SEARCH_PAGE: usize = crate::ytdlp::SEARCH_PAGE;
+const SEARCH_MAX_OFFSET: usize = crate::ytdlp::SEARCH_MAX_OFFSET;
 
 async fn image_size(State(svc): State<Svc>, headers: HeaderMap, body: Bytes) -> Response {
     blocking(move || {
