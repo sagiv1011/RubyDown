@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const APP_NAME: &str = "RubyDown";
-pub const APP_VERSION: &str = "2.0.1";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GITHUB_REPO: &str = "sagiv1011/RubyDown";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
