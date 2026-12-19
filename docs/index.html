@@ -49,10 +49,11 @@
         <form id="form" hidden novalidate>
             <label for="url" data-t="url_label"></label>
             <div class="url-row">
-                <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" dir="ltr" placeholder="https://">
+                <input id="url" type="text" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" dir="auto" placeholder="https://  /  YouTube">
                 <button id="pasteBtn" type="button" data-t="paste"></button>
             </div>
             <p id="checking" role="status" hidden data-t="checking"></p>
+            <ul id="results" class="results" aria-label="YouTube" hidden></ul>
 
             <div id="details" hidden>
                 <div class="preview">

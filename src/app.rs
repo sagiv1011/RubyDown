@@ -116,6 +116,9 @@ impl PhoneHost for App {
     fn inspect(&self, url: &str) -> Result<Value, String> {
         crate::ytdlp::inspect_for_phone(url, &self.lang())
     }
+    fn search(&self, query: &str) -> Result<Vec<Value>, String> {
+        crate::ytdlp::search_youtube(query, &self.lang())
+    }
     fn image_size(&self, url: &str) -> Option<u64> {
         crate::ytdlp::image_size_for_phone(url)
     }

@@ -32,6 +32,10 @@ pub trait PhoneHost: Send + Sync + 'static {
     /// Details of a link for the phone. `Err` carries a message that is safe to show.
     /// Ok value: {title, duration, thumbnail, youtube_id, heights, sizes, has_video, limited}.
     fn inspect(&self, url: &str) -> Result<Value, String>;
+    /// YouTube results for text that is not a link: [{id, title, channel, duration, thumbnail, url}].
+    fn search(&self, _query: &str) -> Result<Vec<Value>, String> {
+        Err("search is not available".into())
+    }
     /// Bytes of the PNG the phone would get for "image", measured on demand.
     fn image_size(&self, url: &str) -> Option<u64>;
     fn app_version(&self) -> String;

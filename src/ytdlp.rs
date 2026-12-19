@@ -446,9 +446,83 @@ pub fn stream_preview(raw_url: &str) -> (u16, Value) {
     }
 }
 
+/// Results of a YouTube search, from yt-dlp's list output. Entries without a real video id are dropped.
+fn parse_search_results(stdout: &str) -> Vec<Value> {
+    let Ok(info) = serde_json::from_str::<Value>(stdout) else { return Vec::new() };
+    let entries = info.get("entries").and_then(Value::as_array).cloned().unwrap_or_default();
+    entries
+        .iter()
+        .filter_map(|e| {
+            let id = e.get("id").and_then(Value::as_str)?;
+            if id.len() != 11 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+                return None;
+            }
+            let text = |key: &str| e.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+            let channel = [text("channel"), text("uploader")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+            Some(json!({
+                "id": id,
+                "title": text("title"),
+                "channel": channel,
+                "duration": e.get("duration").and_then(Value::as_f64).unwrap_or(0.0),
+                "thumbnail": format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg"),
+                "url": format!("https://www.youtube.com/watch?v={id}"),
+            }))
+        })
+        .collect()
+}
+
+/// Text that is not a link is searched on YouTube. Err carries a readable message.
+pub fn search_youtube(query: &str, lang: &str) -> Result<Vec<Value>, String> {
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.is_empty() {
+        return Err(friendly_error("", lang));
+    }
+    if !engine_found("yt-dlp") {
+        return Err(friendly_error("yt-dlp missing", lang));
+    }
+    let mut cmd = command(tool_path("yt-dlp"));
+    cmd.args(["--flat-playlist", "--dump-single-json", "--no-warnings", "--"]).arg(format!("ytsearch8:{query}"));
+    match run_with_timeout(cmd, Duration::from_secs(25)) {
+        Ok(o) if o.status_ok => Ok(parse_search_results(&o.stdout)),
+        Ok(o) => Err(friendly_error(o.stderr.trim(), lang)),
+        Err(e) if e == "timeout" => Err(friendly_error("timeout", lang)),
+        Err(_) => Err(friendly_error("", lang)),
+    }
+}
+
+/// POST /api/search for the PC screen. Returns (HTTP status, JSON body).
+pub fn search_pc(query: &str, lang: &str) -> (u16, Value) {
+    let query: String = query.trim().chars().take(100).collect();
+    if query.is_empty() {
+        return error_reply(400, "אנא הזן כתובת URL תקינה");
+    }
+    match search_youtube(&query, lang) {
+        Ok(results) => (200, json!({"success": true, "results": results})),
+        Err(message) => error_reply(502, message),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_results_keep_only_real_videos() {
+        let out = json!({"entries": [
+            {"id": "dQw4w9WgXcQ", "title": "Song", "channel": "Artist", "duration": 213.0},
+            {"id": "UCxxxxxxxxxxxxxxxxxxxxxx", "title": "A channel"},
+            {"id": "abcdefghijk", "title": "No channel", "uploader": "Up", "duration": null},
+            {"title": "No id"},
+        ]})
+        .to_string();
+        let list = parse_search_results(&out);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["url"], "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        assert_eq!(list[0]["channel"], "Artist");
+        assert_eq!(list[1]["channel"], "Up");
+        assert_eq!(list[1]["duration"], 0.0);
+        assert!(parse_search_results("not json").is_empty());
+    }
 
     fn wide() -> Value {
         json!({"duration": 100, "formats": [

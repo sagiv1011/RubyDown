@@ -270,6 +270,16 @@ async fn inspect(State(app): State<Shared>, body: Bytes) -> Reply {
     .unwrap_or_else(|| fail(500, "internal error"))
 }
 
+async fn search(State(app): State<Shared>, body: Bytes) -> Reply {
+    let query = text(&json_body(&body), "query");
+    blocking(move || {
+        let (status, body) = crate::ytdlp::search_pc(&query, &app.lang());
+        reply(status, body)
+    })
+    .await
+    .unwrap_or_else(|| fail(500, "internal error"))
+}
+
 async fn stream_preview(body: Bytes) -> Reply {
     let url = text(&json_body(&body), "url");
     blocking(move || {
@@ -522,6 +532,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/dependencies/status", get(dependencies_status))
         .route("/api/dependencies/install", post(dependencies_install))
         .route("/api/inspect", post(inspect))
+        .route("/api/search", post(search))
         .route("/api/stream-preview", post(stream_preview))
         .route("/api/download", post(download))
         .route("/api/progress/{id}", get(progress))

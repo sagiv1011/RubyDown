@@ -598,6 +598,79 @@ async function installUpdate(feedback, button) {
     }, 500);
 }
 
+// Text that is not a link is searched on YouTube
+function looksLikeLink(text) {
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^[^\s/]+\.[a-z]{2,}([/:?#]\S*)?$/i.test(text);
+}
+
+function formatResultLength(seconds) {
+    const total = Math.round(seconds);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor(total / 60) % 60;
+    const s = String(total % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+function showSearchResults(list) {
+    const box = document.getElementById('searchResults');
+    box.replaceChildren();
+    if (!list.length) {
+        showError(t('search_none'));
+        return;
+    }
+    for (const item of list) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'search-result';
+        const picture = document.createElement('img');
+        picture.alt = '';
+        picture.referrerPolicy = 'no-referrer';
+        picture.loading = 'lazy';
+        picture.src = item.thumbnail;
+        const info = document.createElement('div');
+        const name = document.createElement('p');
+        name.className = 'search-result-title';
+        name.dir = 'auto';
+        name.textContent = item.title;
+        const meta = document.createElement('p');
+        meta.className = 'search-result-meta';
+        meta.dir = 'auto';
+        meta.textContent = [item.channel, item.duration ? formatResultLength(item.duration) : ''].filter(Boolean).join(' · ');
+        info.append(name, meta);
+        row.append(picture, info);
+        row.addEventListener('click', () => {
+            const input = document.getElementById('urlInput');
+            input.value = item.url;
+            input.dispatchEvent(new Event('input'));
+            inspectUrl();
+        });
+        box.append(row);
+    }
+    box.style.display = 'flex';
+}
+
+async function searchYoutube(query) {
+    document.getElementById('loadingText').textContent = t('search_loading');
+    showLoading(true);
+    try {
+        const response = await fetch('/api/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query })
+        });
+        const data = await response.json();
+        showLoading(false);
+        if (!data.success) {
+            showError(data.error || t('error_default'));
+            return;
+        }
+        showSearchResults(data.results || []);
+    } catch (err) {
+        showLoading(false);
+        showError('שגיאת תקשורת עם השרת: ' + err.message);
+    }
+}
+
 // Inspect URL
 async function inspectUrl() {
     const urlInput = document.getElementById('urlInput');
@@ -608,9 +681,14 @@ async function inspectUrl() {
     }
 
     hideError();
-    showLoading(true);
+    document.getElementById('searchResults').style.display = 'none';
     document.getElementById('mediaDetailsCard').style.display = 'none';
     document.getElementById('progressModal').style.display = 'none';
+    if (!looksLikeLink(url)) {
+        return searchYoutube(url);
+    }
+    document.getElementById('loadingText').textContent = t('loading_text');
+    showLoading(true);
 
     try {
         const response = await fetch('/api/inspect', {

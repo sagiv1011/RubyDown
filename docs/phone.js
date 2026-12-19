@@ -9,7 +9,7 @@
             not_paired_title: 'צריך לסרוק את הקוד',
             offline_title: 'לא הצלחנו להגיע למחשב', offline_text: 'ודא שהמחשב דלוק ומחובר לאינטרנט, ש-RubyDown פועל ושהחיבור לטלפון מופעל. אם יצרת במחשב קוד חדש, צריך לסרוק אותו מחדש.',
             replace_pairing: 'להתחבר למחשב אחר? אשר רק אם סרקת עכשיו קוד מהמחשב שלך.',
-            retry: 'נסה שוב', url_label: 'קישור להורדה', paste: 'הדבק', video: 'וידאו', audio: 'מוזיקה', quality: 'איכות',
+            retry: 'נסה שוב', url_label: 'קישור, או מילים לחיפוש ביוטיוב', paste: 'הדבק', video: 'וידאו', audio: 'מוזיקה', quality: 'איכות',
             download: 'הורדה', cancel: 'ביטול', save: 'ההורדה לא התחילה? לחץ כאן', again: 'הורדה נוספת',
             starting: 'המחשב מתחיל להוריד…', downloading: 'המחשב מוריד…', processing: 'המחשב מעבד את הקובץ…',
             ready: 'מוכן. הקובץ נשמר בטלפון.', cancelled: 'ההורדה בוטלה.', failed: 'ההורדה נכשלה.',
@@ -25,7 +25,7 @@
             not_paired_title: 'Scan the code first',
             offline_title: 'Could not reach your computer', offline_text: 'Check that the computer is on and online, RubyDown is running and phone access is turned on. If you created a new code on the computer, scan it again.',
             replace_pairing: 'Connect to a different computer? Confirm only if you just scanned a code from your own computer.',
-            retry: 'Try again', url_label: 'Link to download', paste: 'Paste', video: 'Video', audio: 'Music', quality: 'Quality',
+            retry: 'Try again', url_label: 'A link, or words to search on YouTube', paste: 'Paste', video: 'Video', audio: 'Music', quality: 'Quality',
             download: 'Download', cancel: 'Cancel', save: 'Download did not start? Tap here', again: 'Download another',
             starting: 'Your computer is starting…', downloading: 'Your computer is downloading…', processing: 'Your computer is processing the file…',
             ready: 'Ready. The file is being saved to your phone.', cancelled: 'Download cancelled.', failed: 'The download failed.',
@@ -41,7 +41,7 @@
             not_paired_title: 'Сначала отсканируйте код',
             offline_title: 'Не удалось связаться с компьютером', offline_text: 'Проверьте, что компьютер включён и в сети, RubyDown запущен, а доступ с телефона включён. Если на компьютере создан новый код, отсканируйте его заново.',
             replace_pairing: 'Подключиться к другому компьютеру? Подтвердите, только если вы сейчас отсканировали код со своего компьютера.',
-            retry: 'Повторить', url_label: 'Ссылка для загрузки', paste: 'Вставить', video: 'Видео', audio: 'Музыка', quality: 'Качество',
+            retry: 'Повторить', url_label: 'Ссылка или слова для поиска на YouTube', paste: 'Вставить', video: 'Видео', audio: 'Музыка', quality: 'Качество',
             download: 'Скачать', cancel: 'Отмена', save: 'Загрузка не началась? Нажмите здесь', again: 'Скачать ещё',
             starting: 'Компьютер начинает загрузку…', downloading: 'Компьютер скачивает…', processing: 'Компьютер обрабатывает файл…',
             ready: 'Готово. Файл сохраняется в телефон.', cancelled: 'Загрузка отменена.', failed: 'Не удалось скачать.',
@@ -104,7 +104,8 @@
         quality_warning: 'מעל 1080p: ייתכן שהסרטון לא יישמר בגלריה של אייפון.',
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
         time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
-        file_name: 'שם הקובץ', history_title: 'הורדות אחרונות', history_clear: 'נקה היסטוריה', history_again: 'שוב', history_empty: '', busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…'
+        file_name: 'שם הקובץ', history_title: 'הורדות אחרונות', history_clear: 'נקה היסטוריה', history_again: 'שוב', history_empty: '', busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…',
+        searching: 'המחשב מחפש ביוטיוב…', no_results: 'לא נמצאו תוצאות. נסה מילים אחרות.', results_title: 'תוצאות מיוטיוב'
     });
     Object.assign(TEXT.en, {
         install: 'Install as an app',
@@ -116,7 +117,8 @@
         quality_warning: 'Above 1080p an iPhone may not be able to add the video to Photos.',
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
         time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
-        file_name: 'File name', history_title: 'Recent downloads', history_clear: 'Clear history', history_again: 'Again', history_empty: '', busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…'
+        file_name: 'File name', history_title: 'Recent downloads', history_clear: 'Clear history', history_again: 'Again', history_empty: '', busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…',
+        searching: 'Your computer is searching YouTube…', no_results: 'Nothing found. Try other words.', results_title: 'Results from YouTube'
     });
     Object.assign(TEXT.ru, {
         install: 'Установить как приложение',
@@ -128,7 +130,8 @@
         quality_warning: 'Выше 1080p видео может не сохраниться в «Фото» на iPhone.',
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
         time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
-        file_name: 'Имя файла', history_title: 'Недавние загрузки', history_clear: 'Очистить историю', history_again: 'Ещё раз', history_empty: '', busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…'
+        file_name: 'Имя файла', history_title: 'Недавние загрузки', history_clear: 'Очистить историю', history_again: 'Ещё раз', history_empty: '', busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…',
+        searching: 'Компьютер ищет на YouTube…', no_results: 'Ничего не найдено. Попробуйте другие слова.', results_title: 'Результаты с YouTube'
     });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
@@ -381,8 +384,7 @@
         setConnection(T.connected, true);
         jobId = stored('rubydown-job');
         if (jobId) {
-            showJob();
-            poll();
+            resumeJob();
         } else {
             show('form');
         }
@@ -531,24 +533,98 @@
         $('endTime').value = '';
         $('details').hidden = true;
         $('checking').hidden = true;
+        $('results').hidden = true;
+        $('results').replaceChildren();
         $('downloadBtn').textContent = T.check;
         $('downloadBtn').disabled = false;
         formError('');
     }
 
+    /* A link, or a bare address such as "youtube.com/watch?v=...". Anything else is words to search for. */
+    function looksLikeLink(text) {
+        return /https?:\/\/\S+/i.test(text) || /^[^\s/]+\.[a-z]{2,}([/:?#]\S*)?$/i.test(text);
+    }
+
     function typedUrl() {
         const url = $('url').value.trim();
-        if (!url) return '';
+        if (!url || !looksLikeLink(url)) return '';
         // Shared text often has a title before the link
-        const link = url.match(/https?:\/\/\S+/);
+        const link = url.match(/https?:\/\/\S+/i);
         return link ? link[0] : 'https://' + url;
+    }
+
+    function formatLength(seconds) {
+        const total = Math.round(seconds);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor(total / 60) % 60;
+        const s = String(total % 60).padStart(2, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+    }
+
+    function showResults(list) {
+        const box = $('results');
+        box.replaceChildren();
+        if (!list.length) return formError(T.no_results);
+        for (const item of list) {
+            const row = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'result';
+            const picture = document.createElement('img');
+            picture.alt = '';
+            picture.referrerPolicy = 'no-referrer';
+            picture.loading = 'lazy';
+            picture.src = item.thumbnail;
+            const what = document.createElement('div');
+            const name = document.createElement('p');
+            name.className = 'file-name';
+            name.dir = 'auto';
+            name.textContent = item.title;
+            const meta = document.createElement('p');
+            meta.className = 'muted';
+            meta.dir = 'auto';
+            meta.textContent = [item.channel, item.duration ? formatLength(item.duration) : ''].filter(Boolean).join(' · ');
+            what.append(name, meta);
+            button.append(picture, what);
+            button.addEventListener('click', () => {
+                $('url').value = item.url;
+                checkLink();
+            });
+            row.append(button);
+            box.append(row);
+        }
+        box.hidden = false;
+    }
+
+    async function searchYoutube(query) {
+        const number = checkNumber;
+        $('checking').textContent = T.searching;
+        $('checking').hidden = false;
+        $('downloadBtn').disabled = true;
+        let result;
+        try {
+            result = await api('/api/search', { query }, 40000);
+        } catch {
+            if (number === checkNumber) connect();
+            return;
+        }
+        if (number !== checkNumber) return;
+        $('checking').hidden = true;
+        $('downloadBtn').disabled = false;
+        const { status, data } = result;
+        if (status === 401 || status === 403) return connect();
+        if (!data.success) return formError(T[data.code] || data.error || T.failed);
+        showResults(data.results || []);
     }
 
     async function checkLink() {
         forgetLink();
+        const typed = $('url').value.trim();
+        if (!typed) return formError(T.no_url);
         const url = typedUrl();
-        if (!url) return formError(T.no_url);
+        if (!url) return searchYoutube(typed);
         const number = checkNumber;
+        $('checking').textContent = T.checking;
         $('checking').hidden = false;
         $('downloadBtn').disabled = true;
         let result;
@@ -691,6 +767,28 @@
             $('jobText').textContent = (T[job.status] || T.downloading) + ' ' + Math.round(job.progress || 0) + '%';
             pollTimer = setTimeout(poll, 1500);
         }
+    }
+
+    /* On opening, only a download that is still running is shown again. A finished one is already in
+       the history, and one the computer forgot is not worth an error: the page just starts fresh. */
+    async function resumeJob() {
+        const current = jobId;
+        let result = null;
+        try {
+            result = await api('/api/jobs/' + current);
+        } catch { /* the connection may be slow: the job screen keeps trying */ }
+        if (current !== jobId) return;
+        if (result && result.status === 403) {   // this phone was disconnected on the computer
+            jobId = null;
+            store('rubydown-job', null);
+            return connect();
+        }
+        const job = result && result.data && result.data.job;
+        if (!result || (job && ['starting', 'downloading', 'processing'].includes(job.status))) {
+            showJob();
+            return poll();
+        }
+        reset();
     }
 
     function reset() {

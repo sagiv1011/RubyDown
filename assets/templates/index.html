@@ -44,7 +44,7 @@
             <div class="card search-card">
                 <div class="input-wrapper">
                     <i class="fa-solid fa-link input-icon"></i>
-                    <input type="text" id="urlInput" placeholder="הדבק כאן קישור (יוטיוב, אינסטגרם, טוויטר, או כתובת תמונה/וידאו ישירה)..." data-i18n-placeholder="url_placeholder" autocomplete="off">
+                    <input type="text" id="urlInput" placeholder="הדבק קישור (יוטיוב, אינסטגרם, טוויטר...) או כתוב מילים כדי לחפש ביוטיוב" data-i18n-placeholder="url_placeholder" autocomplete="off">
                     <button id="pasteBtn" class="btn-icon" title="הדבק מהלוח" data-i18n-title="paste_btn_title">
                         <i class="fa-regular fa-paste"></i>
                     </button>
@@ -63,6 +63,9 @@
                 <div class="spinner"></div>
                 <p id="loadingText" data-i18n="loading_text">שולף נתוני מדיה ורזולוציות זמינות...</p>
             </div>
+
+            <!-- YouTube search results (for text that is not a link) -->
+            <div id="searchResults" class="card search-results" style="display: none;"></div>
 
             <!-- Error Banner -->
             <div id="errorBanner" class="alert alert-error" style="display: none;">

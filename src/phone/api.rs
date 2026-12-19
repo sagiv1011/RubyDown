@@ -54,6 +54,7 @@ pub(super) fn router(svc: Svc) -> Router {
         .route("/api/ping", get(ping))
         .route("/api/pair", post(pair))
         .route("/api/inspect", post(inspect))
+        .route("/api/search", post(search))
         .route("/api/image-size", post(image_size))
         .route("/api/download", post(download))
         .route("/api/jobs/{job_id}", get(progress))
@@ -293,6 +294,24 @@ async fn inspect(State(svc): State<Svc>, headers: HeaderMap, body: Bytes) -> Res
                 let error = if local_path_re().is_match(&message) { None } else { Some(message) };
                 reply(StatusCode::BAD_REQUEST, json!({"success": false, "code": "failed", "error": error}))
             }
+        }
+    })
+    .await
+}
+
+async fn search(State(svc): State<Svc>, headers: HeaderMap, body: Bytes) -> Response {
+    blocking(move || {
+        let data = json_body(&headers, &body);
+        let query: String = data.get("query").map(text_of).unwrap_or_default().trim().chars().take(100).collect();
+        if query.is_empty() {
+            return fail(StatusCode::BAD_REQUEST, "no_url");
+        }
+        let Some(_slot) = CheckSlot::acquire(&svc) else {
+            return fail(StatusCode::TOO_MANY_REQUESTS, "busy_check");
+        };
+        match svc.host.search(&query) {
+            Ok(results) => reply(StatusCode::OK, json!({"success": true, "results": results})),
+            Err(message) => reply(StatusCode::BAD_GATEWAY, json!({"success": false, "code": "failed", "error": message})),
         }
     })
     .await
