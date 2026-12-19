@@ -105,7 +105,7 @@
         trim: 'חיתוך קטע', set_start: 'התחל כאן', set_end: 'סיים כאן', play_range: 'נגן קטע', from: 'התחלה', to: 'סיום',
         time_hint: 'הפעל את הסרטון ולחץ "התחל כאן" ו"סיים כאן", או הקלד דקות:שניות (למשל 1:30).', bad_time: 'זמן החיתוך אינו תקין. הסיום חייב להיות אחרי ההתחלה.',
         file_name: 'שם הקובץ', history_title: 'הורדות אחרונות', history_clear: 'נקה היסטוריה', history_again: 'שוב', history_empty: '', busy_check: 'המחשב עדיין בודק קישור אחר. נסה שוב בעוד רגע.', size: 'גודל משוער:', sizing: 'מחשב את גודל התמונה…',
-        searching: 'המחשב מחפש ביוטיוב…', no_results: 'לא נמצאו תוצאות. נסה מילים אחרות.', results_title: 'תוצאות מיוטיוב', more_results: 'עוד תוצאות', back_to_results: '→ חזרה לתוצאות החיפוש'
+        searching: 'המחשב מחפש ביוטיוב…', no_results: 'לא נמצאו תוצאות. נסה מילים אחרות.', results_title: 'תוצאות מיוטיוב', more_results: 'הבא ←', prev_results: '→ הקודם', back_to_results: '→ חזרה לתוצאות החיפוש'
     });
     Object.assign(TEXT.en, {
         install: 'Install as an app',
@@ -118,7 +118,7 @@
         trim: 'Cut a section', set_start: 'Start here', set_end: 'End here', play_range: 'Play section', from: 'Start', to: 'End',
         time_hint: 'Play the video and press "Start here" and "End here", or type minutes:seconds (for example 1:30).', bad_time: 'These times are not valid. The end must be after the start.',
         file_name: 'File name', history_title: 'Recent downloads', history_clear: 'Clear history', history_again: 'Again', history_empty: '', busy_check: 'Your computer is still checking another link. Try again in a moment.', size: 'Estimated size:', sizing: 'Checking the image size…',
-        searching: 'Your computer is searching YouTube…', no_results: 'Nothing found. Try other words.', results_title: 'Results from YouTube', more_results: 'More results', back_to_results: '← Back to the search results'
+        searching: 'Your computer is searching YouTube…', no_results: 'Nothing found. Try other words.', results_title: 'Results from YouTube', more_results: 'Next →', prev_results: '← Previous', back_to_results: '← Back to the search results'
     });
     Object.assign(TEXT.ru, {
         install: 'Установить как приложение',
@@ -131,7 +131,7 @@
         trim: 'Вырезать фрагмент', set_start: 'Начать здесь', set_end: 'Закончить здесь', play_range: 'Проиграть', from: 'Начало', to: 'Конец',
         time_hint: 'Запустите видео и нажмите «Начать здесь» и «Закончить здесь», или введите минуты:секунды (например 1:30).', bad_time: 'Неверное время. Конец должен быть позже начала.',
         file_name: 'Имя файла', history_title: 'Недавние загрузки', history_clear: 'Очистить историю', history_again: 'Ещё раз', history_empty: '', busy_check: 'Компьютер ещё проверяет другую ссылку. Повторите через минуту.', size: 'Примерный размер:', sizing: 'Определяем размер картинки…',
-        searching: 'Компьютер ищет на YouTube…', no_results: 'Ничего не найдено. Попробуйте другие слова.', results_title: 'Результаты с YouTube', more_results: 'Ещё результаты', back_to_results: '← Назад к результатам'
+        searching: 'Компьютер ищет на YouTube…', no_results: 'Ничего не найдено. Попробуйте другие слова.', results_title: 'Результаты с YouTube', more_results: 'Далее →', prev_results: '← Назад', back_to_results: '← Назад к результатам'
     });
 
     const language = (navigator.language || 'he').slice(0, 2).toLowerCase();
@@ -158,7 +158,7 @@
     let pollTimer = null;
     let checked = null;      // the link whose details are on screen: { url, info }
     let checkNumber = 0;     // only the latest check may update the screen
-    let found = null;        // the YouTube search on screen: { query, items, more }
+    let found = null;        // the YouTube search on screen: { query, pages, page, fetched, more }
     let player = null;       // YouTube preview iframe
     let playerTime = 0;
     let stopAt = null;
@@ -573,9 +573,10 @@
         box.replaceChildren();
         $('resultsBox').hidden = false;
         $('backBtn').hidden = true;
-        $('moreBtn').hidden = !found.more;
+        $('prevBtn').hidden = found.page === 0;
+        $('moreBtn').hidden = !(found.page < found.pages.length - 1 || found.more);
         $('moreBtn').disabled = false;
-        for (const item of found.items) {
+        for (const item of found.pages[found.page]) {
             const row = document.createElement('li');
             const button = document.createElement('button');
             button.type = 'button';
@@ -608,7 +609,7 @@
     // A new search, or with more = true the next results of the one on screen
     async function searchYoutube(query, more) {
         const number = checkNumber;
-        const offset = more ? found.items.length : 0;
+        const offset = more ? found.fetched : 0;
         $('checking').textContent = T.searching;
         $('checking').hidden = false;
         $('downloadBtn').disabled = true;
@@ -629,12 +630,18 @@
         if (status === 401 || status === 403) return connect();
         if (!data.success) return formError(T[data.code] || data.error || T.failed);
         const items = data.results || [];
-        if (!more) found = { query, items: [], more: false };
-        const known = new Set(found.items.map(item => item.id));
-        found.items.push(...items.filter(item => !known.has(item.id)));
+        if (!more) found = { query, pages: [], page: 0, fetched: 0, more: false };
+        const known = new Set(found.pages.flat().map(item => item.id));
+        const fresh = items.filter(item => !known.has(item.id));
+        found.fetched += items.length;
         found.more = Boolean(data.more) && items.length > 0;
-        if (!found.items.length) return formError(T.no_results);
+        if (fresh.length) {
+            found.pages.push(fresh);
+            found.page = found.pages.length - 1;
+        }
+        if (!found.pages.length) return formError(T.no_results);
         showResults();
+        window.scrollTo({ top: 0 });
     }
 
     async function checkLink(fromSearch) {
@@ -844,7 +851,22 @@
         $('quality').addEventListener('change', () => { warnAboutQuality(); showSize(); });
         ['startTime', 'endTime'].forEach(id => $(id).addEventListener('input', showSize));
         $('url').addEventListener('input', () => { forgetLink(); dropSearch(); });
-        $('moreBtn').addEventListener('click', () => found && searchYoutube(found.query, true));
+        $('moreBtn').addEventListener('click', () => {
+            if (!found) return;
+            if (found.page < found.pages.length - 1) {   // already fetched: no new search
+                found.page++;
+                showResults();
+                window.scrollTo({ top: 0 });
+            } else {
+                searchYoutube(found.query, true);
+            }
+        });
+        $('prevBtn').addEventListener('click', () => {
+            if (!found || found.page === 0) return;
+            found.page--;
+            showResults();
+            window.scrollTo({ top: 0 });
+        });
         $('backBtn').addEventListener('click', () => {
             forgetLink();
             if (found) { $('url').value = found.query; showResults(); }

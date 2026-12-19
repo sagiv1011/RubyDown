@@ -1575,3 +1575,4 @@ html[dir="ltr"] .settings-hint i {
 .search-result-title { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .search-result-meta { color: var(--text-secondary); font-size: 0.85rem; }
 .back-to-results { align-self: flex-start; }
+.search-pager { display: flex; gap: 8px; } .search-pager .btn { flex: 1; }

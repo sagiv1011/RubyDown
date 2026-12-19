@@ -620,7 +620,7 @@ function formatResultLength(seconds) {
     return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-// The YouTube search on screen: { query, items, more }. The list stays after a result is chosen.
+// The YouTube search on screen: { query, pages, page, fetched, more }. The list stays after a result is chosen.
 let searchState = null;
 
 function dropSearch() {
@@ -634,7 +634,7 @@ function showSearchResults() {
     const box = document.getElementById('searchResults');
     box.replaceChildren();
     document.getElementById('backToResults').style.display = 'none';
-    for (const item of searchState.items) {
+    for (const item of searchState.pages[searchState.page]) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'search-result';
@@ -662,20 +662,41 @@ function showSearchResults() {
         });
         box.append(row);
     }
-    if (searchState.more) {
-        const more = document.createElement('button');
-        more.type = 'button';
-        more.className = 'btn btn-secondary';
-        more.textContent = t('search_more');
-        more.addEventListener('click', () => searchYoutube(searchState.query, true));
-        box.append(more);
+    const pager = document.createElement('div');
+    pager.className = 'search-pager';
+    if (searchState.page > 0) {
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'btn btn-secondary';
+        prev.textContent = t('search_prev');
+        prev.addEventListener('click', () => {
+            searchState.page--;
+            showSearchResults();
+        });
+        pager.append(prev);
     }
+    if (searchState.page < searchState.pages.length - 1 || searchState.more) {
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn-secondary';
+        next.textContent = t('search_more');
+        next.addEventListener('click', () => {
+            if (searchState.page < searchState.pages.length - 1) {   // already fetched: no new search
+                searchState.page++;
+                showSearchResults();
+            } else {
+                searchYoutube(searchState.query, true);
+            }
+        });
+        pager.append(next);
+    }
+    if (pager.childElementCount) box.append(pager);
     box.style.display = 'flex';
 }
 
 // A new search, or with more = true the next results of the one on screen
 async function searchYoutube(query, more) {
-    const offset = more ? searchState.items.length : 0;
+    const offset = more ? searchState.fetched : 0;
     hideError();
     document.getElementById('loadingText').textContent = t('search_loading');
     showLoading(true);
@@ -692,11 +713,16 @@ async function searchYoutube(query, more) {
             return;
         }
         const items = data.results || [];
-        if (!more) searchState = { query, items: [], more: false };
-        const known = new Set(searchState.items.map(item => item.id));
-        searchState.items.push(...items.filter(item => !known.has(item.id)));
+        if (!more) searchState = { query, pages: [], page: 0, fetched: 0, more: false };
+        const known = new Set(searchState.pages.flat().map(item => item.id));
+        const fresh = items.filter(item => !known.has(item.id));
+        searchState.fetched += items.length;
         searchState.more = Boolean(data.more) && items.length > 0;
-        if (!searchState.items.length) {
+        if (fresh.length) {
+            searchState.pages.push(fresh);
+            searchState.page = searchState.pages.length - 1;
+        }
+        if (!searchState.pages.length) {
             showError(t('search_none'));
             return;
         }
